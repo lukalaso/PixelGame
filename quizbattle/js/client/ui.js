@@ -1,0 +1,407 @@
+(function (QB) {
+  'use strict';
+
+  const { Config } = QB;
+  const $ = (id) => document.getElementById(id);
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text; // textContent only: names are user input
+    return node;
+  }
+
+  /** Set a property only when it changed, so per-frame callers don't thrash the DOM. */
+  function setText(node, text) { if (node.textContent !== text) node.textContent = text; }
+
+  /**
+   * All DOM work lives here. Emits intent events (login, register, saveProfile, logout,
+   * createGame, cancelCreate, editSettings, answer, forfeit) and knows nothing about the network.
+   */
+  class UI extends QB.Emitter {
+    constructor() {
+      super();
+      this.profile = null;
+      this.authMode = 'login';
+      this.match = null;
+      this.pickedColor = Config.COLORS[0];
+      this.toastTimer = null;
+      this.create = { open: false, isNew: false, topics: new Set(), rounds: Config.MATCH.defaultRounds };
+      this.lastTimerWidth = '';
+      this._bindAuth();
+      this._bindHud();
+      this._bindProfile();
+      this._bindCreate();
+      this._bindMatch();
+    }
+
+    isBlocking() {
+      return ['screen-auth', 'screen-profile', 'screen-create', 'screen-match'].some((id) => !$(id).hidden);
+    }
+    isMatchOpen() { return !$('screen-match').hidden; }
+
+    // ---- auth -------------------------------------------------------------
+
+    _bindAuth() {
+      document.querySelectorAll('#auth-tabs button').forEach((b) =>
+        b.addEventListener('click', () => this._setAuthMode(b.dataset.mode)));
+      $('auth-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        this.setAuthError('');
+        this.emit(this.authMode, {
+          username: $('auth-username').value,
+          password: $('auth-password').value,
+          displayName: $('auth-display').value,
+        });
+      });
+      this._setAuthMode('login');
+    }
+
+    _setAuthMode(mode) {
+      this.authMode = mode;
+      document.querySelectorAll('#auth-tabs button').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+      $('auth-display-row').hidden = mode !== 'register';
+      $('auth-submit').textContent = mode === 'login' ? 'Log in' : 'Create account';
+      this.setAuthError('');
+    }
+
+    setAuthError(msg) { $('auth-error').textContent = msg; }
+    showAuth() { $('auth-password').value = ''; $('screen-auth').hidden = false; $('hud').hidden = true; }
+    hideAuth() { $('screen-auth').hidden = true; $('hud').hidden = false; }
+
+    // ---- HUD & profile ----------------------------------------------------
+
+    _bindHud() {
+      $('btn-logout').addEventListener('click', () => this.emit('logout'));
+      $('btn-profile').addEventListener('click', () => this.openProfile());
+      $('btn-settings').addEventListener('click', () => this.emit('editSettings'));
+    }
+
+    setPrompt(text) {
+      const node = $('hud-prompt');
+      setText(node, text);
+      node.hidden = text === '';
+    }
+
+    setSettingsButton(visible) { if ($('btn-settings').hidden === visible) $('btn-settings').hidden = !visible; }
+
+    toast(message) {
+      const t = $('toast');
+      t.textContent = message;
+      t.hidden = false;
+      clearTimeout(this.toastTimer);
+      this.toastTimer = setTimeout(() => { t.hidden = true; }, 2800);
+    }
+
+    _bindProfile() {
+      const box = $('profile-colors');
+      Config.COLORS.forEach((c) => {
+        const b = el('button', 'swatch');
+        b.type = 'button';
+        b.style.background = c;
+        b.dataset.color = c;
+        b.setAttribute('aria-label', 'Colour ' + c);
+        b.addEventListener('click', () => this._pickColor(c));
+        box.appendChild(b);
+      });
+      $('btn-profile-close').addEventListener('click', () => { $('screen-profile').hidden = true; });
+      $('profile-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        this.emit('saveProfile', { displayName: $('profile-display').value, color: this.pickedColor });
+      });
+    }
+
+    _pickColor(color) {
+      this.pickedColor = color;
+      document.querySelectorAll('#profile-colors .swatch').forEach((b) => b.classList.toggle('active', b.dataset.color === color));
+    }
+
+    setProfile(profile) {
+      this.profile = profile;
+      $('hud-name').textContent = profile.displayName;
+      $('hud-level').textContent = 'Lv ' + profile.level;
+      $('profile-stats').textContent =
+        `@${profile.username} · Level ${profile.level} · ${profile.xp} XP · Wins ${profile.wins} · Losses ${profile.losses} · Draws ${profile.draws}`;
+    }
+
+    openProfile() {
+      if (!this.profile) return;
+      $('profile-display').value = this.profile.displayName;
+      this._pickColor(this.profile.color);
+      $('screen-profile').hidden = false;
+    }
+
+    // ---- create / edit game -----------------------------------------------
+
+    _bindCreate() {
+      const chips = $('topic-chips');
+      for (const [id, label] of Object.entries(QB.Topics)) {
+        const b = el('button', 'chip');
+        b.type = 'button';
+        b.dataset.topic = id;
+        b.addEventListener('click', () => {
+          const t = this.create.topics;
+          if (t.has(id)) t.delete(id); else t.add(id);
+          this._refreshCreate();
+        });
+        b.dataset.label = label;
+        chips.appendChild(b);
+      }
+      const rounds = $('round-options');
+      for (const r of Config.MATCH.roundOptions) {
+        const b = el('button', 'chip', String(r));
+        b.type = 'button';
+        b.dataset.rounds = String(r);
+        b.addEventListener('click', () => { this.create.rounds = r; this._refreshCreate(); });
+        rounds.appendChild(b);
+      }
+      $('btn-topics-all').addEventListener('click', () => {
+        const all = Object.keys(QB.Topics);
+        const t = this.create.topics;
+        if (all.every((id) => t.has(id))) t.clear(); else all.forEach((id) => t.add(id));
+        this._refreshCreate();
+      });
+      $('btn-create-confirm').addEventListener('click', () => this._confirmCreate());
+      $('btn-create-cancel').addEventListener('click', () => this._cancelCreate());
+      document.addEventListener('keydown', (e) => {
+        if (e.code === 'Escape' && this.create.open) {
+          e.stopPropagation(); // keep the lobby's own Escape handler from also standing us up
+          this._cancelCreate();
+        }
+      });
+    }
+
+    isCreateOpen() { return this.create.open; }
+    isCreateNew() { return this.create.isNew; }
+
+    /** settings = null opens a fresh "create game" dialog; otherwise edits existing settings. */
+    openCreate(settings) {
+      const s = settings || { topics: Object.keys(QB.Topics), rounds: Config.MATCH.defaultRounds };
+      this.create = { open: true, isNew: !settings, topics: new Set(s.topics), rounds: s.rounds };
+      $('create-title').textContent = settings ? 'Game settings' : 'Create game';
+      $('btn-create-confirm').textContent = settings ? 'Save' : 'Create game';
+      $('btn-create-confirm').disabled = false;
+      $('screen-create').hidden = false;
+      this._refreshCreate();
+    }
+
+    closeCreate() {
+      this.create.open = false;
+      $('screen-create').hidden = true;
+    }
+
+    resetCreateBusy() { $('btn-create-confirm').disabled = false; this._refreshCreate(); }
+
+    _refreshCreate() {
+      const c = this.create;
+      for (const chip of $('topic-chips').children) {
+        const id = chip.dataset.topic;
+        const count = QB.poolFor([id]).length;
+        chip.textContent = `${chip.dataset.label} (${count})`;
+        chip.classList.toggle('active', c.topics.has(id));
+        chip.setAttribute('aria-pressed', String(c.topics.has(id)));
+      }
+      const pool = QB.poolFor([...c.topics]).length;
+      const allowed = Config.MATCH.roundOptions.filter((r) => r <= pool);
+      if (!allowed.includes(c.rounds)) c.rounds = allowed.length ? allowed[allowed.length - 1] : c.rounds;
+      for (const b of $('round-options').children) {
+        const r = Number(b.dataset.rounds);
+        b.disabled = !allowed.includes(r);
+        b.classList.toggle('active', r === c.rounds && !b.disabled);
+      }
+      $('btn-create-confirm').disabled = pool === 0;
+      $('create-info').textContent = pool === 0
+        ? 'Pick at least one topic.'
+        : `${pool} questions available. This game will use ${Math.min(c.rounds, pool)}.`;
+    }
+
+    _confirmCreate() {
+      const c = this.create;
+      this.emit('createGame', { topics: [...c.topics], rounds: c.rounds });
+      if (c.isNew) $('btn-create-confirm').disabled = true; // closes when the server confirms
+      else this.closeCreate();
+    }
+
+    _cancelCreate() {
+      const isNew = this.create.isNew;
+      this.closeCreate();
+      this.emit('cancelCreate', { isNew });
+    }
+
+    // ---- match ------------------------------------------------------------
+
+    _bindMatch() {
+      $('btn-forfeit').addEventListener('click', () => {
+        const m = this.match;
+        const warning = m && m.type === '2v2'
+          ? 'Leave the match? It will be cancelled for everyone else without a win or loss, but you will take a loss.'
+          : 'Leave the match? You will lose.';
+        if (window.confirm(warning)) this.emit('forfeit');
+      });
+      $('btn-match-close').addEventListener('click', () => this.closeMatch());
+      document.addEventListener('keydown', (e) => {
+        const m = this.match;
+        if (m && m.phase === 'question' && /^Digit[1-4]$/.test(e.code)) this._answer(Number(e.code.slice(5)) - 1);
+      });
+    }
+
+    matchStart(data, myId) {
+      this.closeCreate();
+      const players = new Map(data.players.map((p) => [p.id, p]));
+      const me = players.get(myId);
+      this.match = {
+        id: data.matchId, type: data.type, myId, myTeam: me.team, players, total: data.totalRounds,
+        phase: 'countdown', endsAt: performance.now() + data.countdownMs, durationMs: data.countdownMs,
+        answered: false, answeredCount: 0,
+      };
+      $('screen-match').hidden = false;
+      $('match-end').hidden = true;
+      $('btn-forfeit').hidden = false;
+      $('match-round').textContent = 'Get ready';
+      $('match-topics').textContent = QB.describeSettings({ topics: data.topics, rounds: data.totalRounds });
+      $('match-question').textContent = 'The match is about to begin!';
+      $('match-options').replaceChildren();
+      $('match-status').textContent = '';
+      this._renderTeam('left', data.players.filter((p) => p.team === me.team));
+      this._renderTeam('right', data.players.filter((p) => p.team !== me.team));
+      this._setScore({ A: 0, B: 0 });
+      this.lastTimerWidth = '';
+    }
+
+    _renderTeam(side, players) {
+      const box = $('names-' + side);
+      box.replaceChildren();
+      for (const p of players) {
+        const span = el('span', 'pname');
+        span.dataset.id = p.id;
+        span.style.setProperty('--player', p.color);
+        span.appendChild(document.createTextNode(p.name));
+        span.appendChild(el('i', 'mark'));
+        box.appendChild(span);
+      }
+    }
+
+    _setScore(score) {
+      const m = this.match;
+      $('score-left').textContent = score[m.myTeam];
+      $('score-right').textContent = score[m.myTeam === 'A' ? 'B' : 'A'];
+    }
+
+    _pnode(id) { return document.querySelector(`.pname[data-id="${CSS.escape(id)}"]`); }
+
+    matchQuestion(data) {
+      const m = this.match;
+      if (!m) return;
+      Object.assign(m, { phase: 'question', endsAt: performance.now() + data.durationMs, durationMs: data.durationMs, answered: false, answeredCount: 0 });
+      document.querySelectorAll('.pname').forEach((n) => n.classList.remove('answered', 'right', 'wrong'));
+      $('match-round').textContent = `Question ${data.round} of ${data.total}`;
+      $('match-question').textContent = data.question.text;
+      $('match-status').textContent = 'Pick an answer (keys 1-4)';
+
+      const box = $('match-options');
+      box.replaceChildren();
+      data.question.options.forEach((text, i) => {
+        const b = el('button', 'option');
+        b.appendChild(el('span', 'key', String(i + 1)));
+        b.appendChild(document.createTextNode(text));
+        b.addEventListener('click', () => this._answer(i));
+        box.appendChild(b);
+      });
+    }
+
+    _answer(choice) {
+      const m = this.match;
+      if (!m || m.phase !== 'question' || m.answered) return;
+      m.answered = true;
+      const buttons = $('match-options').children;
+      for (const b of buttons) b.disabled = true;
+      if (buttons[choice]) buttons[choice].classList.add('selected');
+      $('match-status').textContent = 'Locked in. Waiting for the others…';
+      this.emit('answer', { choice });
+    }
+
+    matchAnswered({ playerId }) {
+      const m = this.match;
+      if (!m) return;
+      m.answeredCount++;
+      const node = this._pnode(playerId);
+      if (node) node.classList.add('answered');
+      if (m.answered) $('match-status').textContent = `Locked in. Waiting for the others… (${m.answeredCount}/${m.players.size})`;
+    }
+
+    matchRoundResult(data) {
+      const m = this.match;
+      if (!m) return;
+      Object.assign(m, { phase: 'result', endsAt: performance.now() + data.resultMs, durationMs: data.resultMs });
+      const buttons = [...$('match-options').children];
+      buttons.forEach((b) => { b.disabled = true; });
+      if (buttons[data.correctIndex]) buttons[data.correctIndex].classList.add('correct');
+
+      for (const r of data.results) {
+        const node = this._pnode(r.playerId);
+        if (node) { node.classList.remove('answered'); node.classList.add(r.correct ? 'right' : 'wrong'); }
+      }
+      const mine = data.results.find((r) => r.playerId === m.myId);
+      if (mine && mine.choice !== null && !mine.correct && buttons[mine.choice]) buttons[mine.choice].classList.add('wrong');
+      $('match-status').textContent = !mine || mine.choice === null ? 'Time is up. No answer from you.' : mine.correct ? 'Correct!' : 'Not quite.';
+      this._setScore(data.score);
+    }
+
+    matchEnd(data) {
+      const m = this.match;
+      if (!m) return;
+      m.phase = 'ended';
+      this._setScore(data.score);
+      const mine = data.results.find((r) => r.playerId === m.myId);
+      const titles = { win: 'Victory!', loss: 'Defeat', draw: 'Draw', noContest: 'Match cancelled' };
+      $('end-title').textContent = titles[mine.outcome];
+      $('end-title').dataset.outcome = mine.outcome;
+      $('end-detail').textContent = this._endDetail(data, mine);
+      $('end-xp').textContent = `+${mine.xp} XP`;
+
+      const board = $('end-board');
+      board.replaceChildren();
+      for (const team of [m.myTeam, m.myTeam === 'A' ? 'B' : 'A']) {
+        const group = el('div', 'board-team');
+        group.appendChild(el('div', 'board-head', team === m.myTeam ? `Your team · ${data.score[team]}` : `Opponents · ${data.score[team]}`));
+        for (const r of data.results.filter((x) => x.team === team)) {
+          group.appendChild(el('div', 'board-row', `${r.name}: ${r.correct} correct`));
+        }
+        board.appendChild(group);
+      }
+      $('btn-forfeit').hidden = true;
+      $('match-end').hidden = false;
+    }
+
+    _endDetail(data, mine) {
+      if (data.reason === 'left') {
+        if (mine.outcome === 'noContest') return 'A player left, so this match does not count for anyone. You keep the XP for your correct answers.';
+        if (mine.outcome === 'win') return 'Your opponent left the match.';
+        return 'You left the match.';
+      }
+      if (mine.outcome === 'draw') return 'Same score and same speed. A draw!';
+      return data.tiebreak ? 'Same score, decided by faster answers.' : 'Most correct answers wins.';
+    }
+
+    closeMatch() {
+      this.match = null;
+      $('screen-match').hidden = true;
+    }
+
+    /** Called every frame: drains the timer bar and label (DOM is only touched on change). */
+    tick(now) {
+      const m = this.match;
+      if (!m || m.phase === 'ended') return;
+      const left = Math.max(0, m.endsAt - now);
+      const width = Math.round((left / m.durationMs) * 100) + '%';
+      if (width !== this.lastTimerWidth) {
+        this.lastTimerWidth = width;
+        $('timer-fill').style.width = width;
+      }
+      const secs = Math.ceil(left / 1000);
+      setText($('timer-text'), m.phase === 'countdown' ? `Starting in ${secs}…` : secs + 's');
+    }
+  }
+
+  QB.UI = UI;
+})(window.QB = window.QB || {});
