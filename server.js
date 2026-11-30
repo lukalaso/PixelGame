@@ -6,18 +6,14 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
-const publicDir = path.join(__dirname, 'quizbattle');
 
-app.use(express.static(publicDir, {
-  setHeaders(res, filePath) {
-    if (filePath.endsWith('.woff2')) {
-      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-    }
-  },
-}));
+app.use('/assets', express.static(path.join(__dirname, 'assets')));
+app.use('/fonts', express.static(path.join(__dirname, 'fonts'), { maxAge: '1y', immutable: true }));
+app.use('/js', express.static(path.join(__dirname, 'js')));
+app.get('/style.css', (_req, res) => res.sendFile(path.join(__dirname, 'style.css')));
 
 app.use((_req, res) => {
-  res.sendFile(path.join(publicDir, 'index.html'));
+  res.sendFile(path.join(__dirname, 'index.html'));
 });
 
 app.listen(PORT, HOST, () => {

@@ -1,3 +1,4 @@
 node_modules/
+public/assets/aistudio/
 .DS_Store
 *.log

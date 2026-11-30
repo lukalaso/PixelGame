@@ -9,9 +9,8 @@ npm run dev
 ```
 Then open `http://localhost:3000`.
 
-Run tests and syntax checks:
+Run syntax checks:
 ```bash
-npm test
 npm run lint
 ```
 
@@ -24,22 +23,20 @@ npm run lint
 
 ## Project structure
 ```text
-server.js                 Express static server (port 3000)
-package.json              npm scripts & dependencies
-tests/game.test.js        Unit & integration tests (node --test)
-quizbattle/
-  index.html              App shell & overlays
-  style.css               Pixel UI styling
-  fonts/                  Bundled Pixelify Sans & Press Start 2P fonts
-  assets/                 Optional pixel-art PNG sprites (falls back to shapes)
-  js/
-    main.js               ES module client entry point
-    shared/               Config, math/util, collision physics, question bank
-    server/               AccountStore, Match rules, BotController, GameServer
-    client/               Net transport, Input, World, Assets, Renderer, UI, Game
+index.html          App shell & overlays
+style.css           Pixel UI styling
+server.js           Express static server (port 3000)
+package.json        npm scripts & dependencies
+fonts/              Bundled Pixelify Sans & Press Start 2P fonts
+assets/             Optional pixel-art PNG sprites (falls back to shapes)
+js/
+  main.js           ES module client entry point
+  shared/           Config, math/util, collision physics, question bank
+  server/           AccountStore, Match rules, BotController, GameServer
+  client/           Net transport, Input, World, Assets, Renderer, UI, Game
 ```
 
 ## Going online later
-1. Implement a `WebSocketTransport` with the same interface as `MockTransport` (`connect`, `send`, `close`, `onMessage`) and pass it to `Net.init()` in `quizbattle/js/main.js`.
+1. Implement a `WebSocketTransport` with the same interface as `MockTransport` (`connect`, `send`, `close`, `onMessage`) and pass it to `Net.init()` in `js/main.js`.
 2. Import `GameServer` directly in Node behind a WebSocket server (all `shared/` and `server/` files are standard ES modules) and swap `AccountStore` for a real database with `bcrypt`/`argon2` password hashing.
 
