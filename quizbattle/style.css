@@ -25,7 +25,7 @@ body {
   letter-spacing: 0.02em;
 }
 
-#app { position: relative; width: min(960px, 100vw); aspect-ratio: 960 / 640; overflow: hidden; background: #c19d6b; }
+#app { position: relative; width: min(960px, 100vw, calc(100vh * 960 / 640)); aspect-ratio: 960 / 640; overflow: hidden; background: #c19d6b; }
 #game { width: 100%; height: 100%; display: block; }
 
 h1, h2 { font-family: var(--display); font-weight: 400; line-height: 1.5; margin: 0 0 14px; }
@@ -94,10 +94,11 @@ label { display: block; margin-bottom: 12px; }
 /* overlays and panels */
 .overlay { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(42, 29, 21, 0.72); }
 .panel {
-  width: min(400px, 92%); background: var(--cream); border: 4px solid var(--ink);
+  width: min(400px, 92%); max-height: 92%; overflow-y: auto; background: var(--cream); border: 4px solid var(--ink);
   box-shadow: 8px 8px 0 var(--shadow); padding: 22px;
 }
 .panel.wide { width: min(500px, 92%); }
+#profile-error { margin-top: 10px; margin-bottom: 0; }
 
 #auth-tabs { display: flex; gap: 10px; margin-bottom: 16px; }
 #auth-tabs button { flex: 1; }

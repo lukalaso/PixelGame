@@ -4,6 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Quiz Battle Lobby</title>
+  <meta name="description" content="Pixel-art quiz battle lobby game where players walk around tables, customize profiles, and compete in 1v1 or 2v2 trivia matches.">
+  <meta property="og:title" content="Quiz Battle Lobby">
+  <meta property="og:description" content="Pixel-art quiz battle lobby game where players walk around tables, customize profiles, and compete in 1v1 or 2v2 trivia matches.">
   <link rel="preload" href="fonts/PixelifySans-400.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -50,6 +53,7 @@
           <label>Display name <input id="profile-display" maxlength="16" required></label>
           <div class="field-label">Colour</div>
           <div id="profile-colors"></div>
+          <p id="profile-error" class="error"></p>
           <div class="row">
             <button type="submit" class="primary">Save</button>
             <button type="button" id="btn-profile-close">Close</button>
@@ -101,7 +105,14 @@
 
       <footer>
         <span class="hint">Most correct answers wins. A tie goes to the faster team.</span>
-        <button id="btn-forfeit" class="danger">Leave match</button>
+        <div class="forfeit-box">
+          <button id="btn-forfeit" type="button" class="danger">Leave match</button>
+          <div id="forfeit-confirm" hidden>
+            <span id="forfeit-warning"></span>
+            <button id="btn-forfeit-yes" type="button" class="danger">Confirm</button>
+            <button id="btn-forfeit-no" type="button">Stay</button>
+          </div>
+        </div>
       </footer>
 
       <div id="match-end" class="end" hidden>
@@ -118,21 +129,6 @@
     <div id="toast" hidden></div>
   </div>
 
-  <!-- order matters: shared -> server -> client -> main -->
-  <script src="js/shared/util.js"></script>
-  <script src="js/shared/config.js"></script>
-  <script src="js/shared/questions.js"></script>
-  <script src="js/server/accounts.js"></script>
-  <script src="js/server/match.js"></script>
-  <script src="js/server/bots.js"></script>
-  <script src="js/server/server.js"></script>
-  <script src="js/client/net.js"></script>
-  <script src="js/client/input.js"></script>
-  <script src="js/client/world.js"></script>
-  <script src="js/client/assets.js"></script>
-  <script src="js/client/renderer.js"></script>
-  <script src="js/client/ui.js"></script>
-  <script src="js/client/game.js"></script>
-  <script src="js/main.js"></script>
+  <script type="module" src="js/main.js"></script>
 </body>
 </html>

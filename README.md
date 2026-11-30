@@ -1,28 +1,45 @@
-# Quiz Battle Lobby (prototype)
+# Quiz Battle Lobby
 
-Open `index.html` in a browser. No build step, no server needed.
+A pixel-art multiplayer quiz lobby game where players walk around tables, customize their profile, and battle in 1v1 or 2v2 trivia matches.
+
+## Running locally
+```bash
+npm install
+npm run dev
+```
+Then open `http://localhost:3000`.
+
+Run tests and syntax checks:
+```bash
+npm test
+npm run lint
+```
 
 ## How it plays
-- Register or log in (accounts live in localStorage), edit display name and colour.
-- Walk with WASD/arrows, press **E** at a seat. The first person to sit at an empty table becomes the host and creates the game: pick one, several or all topics and the number of questions. Others can join once it's created, and the host can change settings while waiting.
-- 1v1 tables have 2 seats, 2v2 tables have 4. The match starts when every seat is filled. Bots join any created game where a human is waiting, so you can test alone.
-- **Winner = most correct answers** (a team's score is the sum of its members' correct answers). If tied, the team with the faster total answer time wins; still tied is a draw.
-- **Leaving:** in 1v1 the leaver loses and the opponent wins. In 2v2 the match is cancelled with no win/loss for the other three players (they keep XP for their correct answers); the leaver takes a loss. Leaving before the first question costs nothing.
+- Register or log in (accounts persist in `localStorage`), edit your display name and colour.
+- Walk with **WASD** / **arrow keys** and press **E** at a seat. The first person to sit at an empty table becomes host and configures topics and question count.
+- 1v1 tables have 2 seats, 2v2 tables have 4. Matches start when all seats are filled; bots join open games when a human is waiting.
+- **Winner = most correct answers** (team score = sum of members' correct answers). Ties break by faster total correct answer time; still tied is a draw.
+- **Leaving:** in 1v1 the leaver loses and the opponent wins. In 2v2 the match is cancelled with no win/loss for the other three players (they keep XP for correct answers); the leaver takes a loss. Leaving before the first question costs nothing.
 
-## Structure
+## Project structure
+```text
+server.js                 Express static server (port 3000)
+package.json              npm scripts & dependencies
+tests/game.test.js        Unit & integration tests (node --test)
+quizbattle/
+  index.html              App shell & overlays
+  style.css               Pixel UI styling
+  fonts/                  Bundled Pixelify Sans & Press Start 2P fonts
+  assets/                 Optional pixel-art PNG sprites (falls back to shapes)
+  js/
+    main.js               ES module client entry point
+    shared/               Config, math/util, collision physics, question bank
+    server/               AccountStore, Match rules, BotController, GameServer
+    client/               Net transport, Input, World, Assets, Renderer, UI, Game
 ```
-js/shared/   config, util, question bank + topics (used by server and client)
-js/server/   accounts, match rules, bots, GameServer (authoritative, message-based)
-js/client/   net (transport), input, world model, renderer, ui (DOM), game (glue)
-fonts/       Pixelify Sans + Press Start 2P (bundled, work offline)
-```
-The client never touches server state. All communication is `{type, data}` messages
-(see `server.js` `handle()` and the `net.on(...)` calls in `client/game.js`).
-Player positions go out as deltas (only players that changed), tables only when they change.
-
-## Adding content
-- Questions and topics: `js/shared/questions.js` (add a topic to `QB.Topics`, tag questions with its id).
 
 ## Going online later
-1. Write a `WebSocketTransport` with the same methods as `MockTransport` and pass it to `Net.init()` in `main.js`.
-2. Run `GameServer` in Node behind a WebSocket (convert the `QB` globals to modules), swap `AccountStore` for a database with real password hashing.
+1. Implement a `WebSocketTransport` with the same interface as `MockTransport` (`connect`, `send`, `close`, `onMessage`) and pass it to `Net.init()` in `quizbattle/js/main.js`.
+2. Import `GameServer` directly in Node behind a WebSocket server (all `shared/` and `server/` files are standard ES modules) and swap `AccountStore` for a real database with `bcrypt`/`argon2` password hashing.
+

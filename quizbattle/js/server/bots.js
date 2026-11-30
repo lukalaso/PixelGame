@@ -1,132 +1,190 @@
-(function (QB) {
-  'use strict';
+import { Config } from '../shared/config.js';
+import { Util } from '../shared/util.js';
+import { Physics } from '../shared/physics.js';
 
-  const { Config } = QB;
-  const { randInt } = QB.Util;
-  const NAMES = ['Pixel', 'Nova', 'Byte', 'Kiwi', 'Mochi', 'Echo', 'Sprout', 'Comet'];
-  const WANDER = { x1: 620, x2: 920, y1: 60, y2: 580 };
+const { randInt } = Util;
+const NAMES = ['Pixel', 'Nova', 'Byte', 'Kiwi', 'Mochi', 'Echo', 'Sprout', 'Comet'];
+const WANDER = { x1: 600, x2: 920, y1: 60, y2: 580 };
 
-  /**
-   * Server-side bots: they wander the lobby, join configured tables where a human is
-   * already waiting, and answer with a per-bot accuracy and human-ish delay.
-   * A bot re-checks its seat claim every tick, so if the table fills, the host leaves
-   * or the game starts while it is walking, it gives up instead of crowding a seat.
-   * (Bots ignore table collision for now.)
-   */
-  class BotController {
-    constructor(server, count) {
-      this.server = server;
-      this.bots = [];
-      this.byId = new Map();
-      for (let i = 0; i < count; i++) {
-        const player = server.addBot(NAMES[i % NAMES.length], Config.COLORS[(i + 3) % Config.COLORS.length]);
-        const bot = { player, target: null, claim: null, idleUntil: Date.now() + randInt(500, 3000), accuracy: 0.45 + Math.random() * 0.4 };
-        this.bots.push(bot);
-        this.byId.set(player.id, bot);
-      }
-    }
+/**
+ * Server-side bots: they wander the lobby, steer around tables, join configured
+ * tables where a human is already waiting, and answer via tick-scheduled timers
+ * (no dangling setTimeouts).
+ */
+export class BotController {
+  constructor(server, count) {
+    this.server = server;
+    this.bots = [];
+    this.byId = new Map();
+    this.pendingAnswers = [];
 
-    update(dt, now) {
-      for (const bot of this.bots) this._updateBot(bot, dt, now);
-    }
-
-    onQuestion(match, q) {
-      const round = match.round;
-      for (const p of match.players) {
-        const bot = this.byId.get(p.id);
-        if (!bot) continue;
-        setTimeout(() => {
-          if (match.ended || match.round !== round) return; // stale timer
-          let choice = q.correctIndex;
-          if (Math.random() > bot.accuracy) {
-            const wrong = q.options.map((_, i) => i).filter((i) => i !== q.correctIndex);
-            choice = wrong[randInt(0, wrong.length - 1)];
-          }
-          match.submitAnswer(p.id, choice);
-        }, randInt(1500, 9000));
-      }
-    }
-
-    _updateBot(bot, dt, now) {
-      const p = bot.player;
-      if (p.tableId !== null) return; // seated or in a match
-
-      if (bot.target) {
-        if (bot.claim && !this._validClaim(bot.claim)) {
-          this._giveUp(bot, now);
-          return;
-        }
-        const dx = bot.target.x - p.x;
-        const dy = bot.target.y - p.y;
-        const d = Math.hypot(dx, dy);
-        const step = Config.PLAYER.speed * 0.7 * dt;
-        if (d <= step) {
-          p.x = bot.target.x;
-          p.y = bot.target.y;
-          p.dirty = true;
-          this._arrive(bot, now);
-        } else {
-          p.x += (dx / d) * step;
-          p.y += (dy / d) * step;
-          p.dirty = true;
-        }
-        return;
-      }
-
-      if (now < bot.idleUntil) return;
-      const seat = this._findSeat();
-      if (seat) {
-        bot.claim = seat;
-        bot.target = { x: seat.x, y: seat.y };
-      } else {
-        bot.target = { x: randInt(WANDER.x1, WANDER.x2), y: randInt(WANDER.y1, WANDER.y2) };
-      }
-    }
-
-    _arrive(bot, now) {
-      const claim = bot.claim;
-      bot.claim = null;
-      bot.target = null;
-      bot.idleUntil = now + randInt(1500, 4000);
-      if (claim && this.server.seatPlayer(bot.player, claim.tableId, claim.seat) !== null) this._giveUp(bot, now);
-    }
-
-    _giveUp(bot, now) {
-      bot.claim = null;
-      bot.idleUntil = now;
-      bot.target = { x: randInt(WANDER.x1, WANDER.x2), y: randInt(WANDER.y1, WANDER.y2) };
-    }
-
-    _hasHuman(table) {
-      return table.seats.some((id) => id && !this.server.players.get(id)?.isBot);
-    }
-
-    /** A table bots may join: game created, not running, someone human waiting. */
-    _joinable(table) {
-      return !table.matchId && table.settings !== null && this._hasHuman(table);
-    }
-
-    _validClaim(c) {
-      const table = this.server.tablesById.get(c.tableId);
-      return !!table && this._joinable(table) && table.seats[c.seat] === null;
-    }
-
-    _findSeat() {
-      for (const table of this.server.tables) {
-        if (!this._joinable(table)) continue;
-        const cfg = Config.TABLE_BY_ID[table.id];
-        for (let i = 0; i < table.seats.length; i++) {
-          if (table.seats[i] !== null || this._isClaimed(table.id, i)) continue;
-          return { tableId: table.id, seat: i, x: cfg.seats[i].x, y: cfg.seats[i].y };
-        }
-      }
-      return null;
-    }
-
-    _isClaimed(tableId, seat) {
-      return this.bots.some((b) => b.claim && b.claim.tableId === tableId && b.claim.seat === seat);
+    const now = Date.now();
+    for (let i = 0; i < count; i++) {
+      const player = server.addBot(NAMES[i % NAMES.length], Config.COLORS[(i + 3) % Config.COLORS.length]);
+      const bot = {
+        player,
+        target: null,
+        claim: null,
+        idleUntil: now + randInt(500, 3000),
+        wasSeated: false,
+        stuckTicks: 0,
+        accuracy: 0.45 + Math.random() * 0.4,
+      };
+      this.bots.push(bot);
+      this.byId.set(player.id, bot);
     }
   }
 
-  QB.BotController = BotController;
-})(window.QB = window.QB || {});
+  update(dt, now) {
+    this._processAnswers(now);
+    for (const bot of this.bots) this._updateBot(bot, dt, now);
+  }
+
+  onQuestion(match, q, now = Date.now()) {
+    const round = match.round;
+    for (const p of match.players) {
+      const bot = this.byId.get(p.id);
+      if (!bot) continue;
+      const maxDelay = Math.max(1800, Config.MATCH.questionMs - 1500);
+      const minDelay = Math.min(1500, maxDelay);
+      this.pendingAnswers.push({
+        match,
+        round,
+        playerId: p.id,
+        q,
+        accuracy: bot.accuracy,
+        answerAt: now + randInt(minDelay, maxDelay),
+      });
+    }
+  }
+
+  _processAnswers(now) {
+    for (let i = this.pendingAnswers.length - 1; i >= 0; i--) {
+      const task = this.pendingAnswers[i];
+      if (task.match.ended || task.match.round !== task.round) {
+        this.pendingAnswers.splice(i, 1);
+        continue;
+      }
+      if (now < task.answerAt) continue;
+
+      this.pendingAnswers.splice(i, 1);
+      let choice = task.q.correctIndex;
+      if (Math.random() > task.accuracy) {
+        const wrong = [];
+        for (let idx = 0; idx < task.q.options.length; idx++) {
+          if (idx !== task.q.correctIndex) wrong.push(idx);
+        }
+        choice = wrong[randInt(0, wrong.length - 1)];
+      }
+      task.match.submitAnswer(task.playerId, choice, now);
+    }
+  }
+
+  _updateBot(bot, dt, now) {
+    const p = bot.player;
+    if (p.tableId !== null) {
+      bot.wasSeated = true;
+      return;
+    }
+
+    // Brief pause after standing up from a table/match so bots don't snap immediately.
+    if (bot.wasSeated) {
+      bot.wasSeated = false;
+      bot.target = null;
+      bot.claim = null;
+      bot.stuckTicks = 0;
+      bot.idleUntil = now + randInt(700, 1800);
+      return;
+    }
+
+    if (bot.target) {
+      if (bot.claim && !this._validClaim(bot.claim)) {
+        this._giveUp(bot, now);
+        return;
+      }
+
+      const step = Config.PLAYER.speed * 0.7 * dt;
+      const res = Physics.steerToward(p.x, p.y, bot.target.x, bot.target.y, step, Config.PLAYER.radius);
+
+      if (res.x !== p.x || res.y !== p.y) {
+        p.x = res.x;
+        p.y = res.y;
+        p.dirty = true;
+      }
+
+      if (res.arrived) {
+        bot.stuckTicks = 0;
+        this._arrive(bot, now);
+        return;
+      }
+
+      if (res.blocked) {
+        bot.stuckTicks++;
+        if (bot.stuckTicks > 10) {
+          this._giveUp(bot, now);
+        }
+      } else {
+        bot.stuckTicks = 0;
+      }
+      return;
+    }
+
+    if (now < bot.idleUntil) return;
+    const seat = this._findSeat();
+    if (seat) {
+      bot.claim = seat;
+      bot.target = { x: seat.x, y: seat.y };
+      bot.stuckTicks = 0;
+    } else {
+      bot.target = { x: randInt(WANDER.x1, WANDER.x2), y: randInt(WANDER.y1, WANDER.y2) };
+      bot.stuckTicks = 0;
+    }
+  }
+
+  _arrive(bot, now) {
+    const claim = bot.claim;
+    bot.claim = null;
+    bot.target = null;
+    bot.idleUntil = now + randInt(1500, 4000);
+    if (claim && this.server.seatPlayer(bot.player, claim.tableId, claim.seat) !== null) {
+      this._giveUp(bot, now);
+    }
+  }
+
+  _giveUp(bot, now) {
+    bot.claim = null;
+    bot.stuckTicks = 0;
+    bot.idleUntil = now;
+    bot.target = { x: randInt(WANDER.x1, WANDER.x2), y: randInt(WANDER.y1, WANDER.y2) };
+  }
+
+  _hasHuman(table) {
+    return table.seats.some((id) => id && !this.server.players.get(id)?.isBot);
+  }
+
+  /** A table bots may join: game created, not running, someone human waiting. */
+  _joinable(table) {
+    return !table.matchId && table.settings !== null && this._hasHuman(table);
+  }
+
+  _validClaim(c) {
+    const table = this.server.tablesById.get(c.tableId);
+    return !!table && this._joinable(table) && table.seats[c.seat] === null;
+  }
+
+  _findSeat() {
+    for (const table of this.server.tables) {
+      if (!this._joinable(table)) continue;
+      const cfg = Config.TABLE_BY_ID[table.id];
+      for (let i = 0; i < table.seats.length; i++) {
+        if (table.seats[i] !== null || this._isClaimed(table.id, i)) continue;
+        return { tableId: table.id, seat: i, x: cfg.seats[i].x, y: cfg.seats[i].y };
+      }
+    }
+    return null;
+  }
+
+  _isClaimed(tableId, seat) {
+    return this.bots.some((b) => b.claim && b.claim.tableId === tableId && b.claim.seat === seat);
+  }
+}
