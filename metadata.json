@@ -1,0 +1,5 @@
+{
+  "name": "Quiz Battle Lobby",
+  "description": "Pixel-art quiz battle lobby game where players walk around tables, customize profiles, and compete in 1v1 or 2v2 trivia matches.",
+  "requestFramePermissions": []
+}
