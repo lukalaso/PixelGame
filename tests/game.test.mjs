@@ -2,10 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { Config } from '../js/shared/config.js';
+import { Physics } from '../js/shared/physics.js';
 import { QuestionBank, Topics, poolFor } from '../js/shared/questions.js';
 import { Match } from '../js/server/match.js';
 import { AccountStore } from '../js/server/accounts.js';
 import { GameServer } from '../js/server/server.js';
+import { Camera } from '../js/client/camera.js';
+import { ParticlePool } from '../js/client/particles.js';
 
 const { MATCH } = Config;
 
@@ -290,3 +293,35 @@ test('two players can sit, play a full match and have the result saved', () => {
     server.destroy();
   }
 });
+
+// ---- physics, camera & particles ---------------------------------------
+
+test('circle-vs-AABB collision allows smooth corner clearance', () => {
+  const t = Config.TABLE_BY_ID.t1; // x:160, y:130, w:60, h:44 -> corner at (190, 152)
+  // At diagonal distance > r (10) from corner (e.g. +8, +8 -> dist = 11.31), circle clears the corner
+  assert.equal(Physics.collidesWithTables(t.x + t.w / 2 + 8, t.y + t.h / 2 + 8, 10), null);
+  // Inside radius (< 10) from edge collides
+  assert.equal(Physics.collidesWithTables(t.x + t.w / 2 + 5, t.y, 10), t);
+});
+
+test('camera clamps cleanly within room bounds and round-trips screenToWorld', () => {
+  const cam = new Camera();
+  cam.reset(10, 10, 1.25);
+  const tx = cam.computeTransform(1440, 900);
+  assert.ok(tx.cx >= tx.viewW / 2 - 0.01, 'camera center clamped inside left room bound');
+  assert.ok(tx.cy >= tx.viewH / 2 - 0.01, 'camera center clamped inside top room bound');
+
+  const pt = cam.screenToWorld(720, 450, { left: 0, top: 0 }, 1440, 900, 1);
+  assert.ok(Math.abs(pt.x - tx.cx) < 0.01 && Math.abs(pt.y - tx.cy) < 0.01);
+});
+
+test('particle pool wraps ring buffer without exceeding capacity', () => {
+  const pool = new ParticlePool(8);
+  for (let i = 0; i < 20; i++) {
+    pool.spawn({ x: i, y: i, life: 1 });
+  }
+  assert.equal(pool.count, 8);
+  pool.update(1.5);
+  assert.equal(pool.count, 0);
+});
+

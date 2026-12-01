@@ -10,23 +10,32 @@ function directionFromDelta(dx, dy, fallback) {
 /** Client-side model of the lobby. No drawing, no DOM. */
 export class World {
   constructor() {
+    this.onStep = null;
     this.clear();
   }
 
   clear() {
     this.active = false;
     this.playerId = null;
-    this.me = { x: 0, y: 0, name: '', color: Config.COLORS[0], facing: 'down', walkPhase: 0 };
+    this.me = { x: 0, y: 0, name: '', color: Config.COLORS[0], facing: 'down', walkPhase: 0, seated: false };
+    this.vx = 0;
+    this.vy = 0;
+    this._stepDist = 0;
     this.remotes = new Map();
     this.tables = new Map(
-      Config.TABLES.map((t) => [t.id, { seats: t.seats.map(() => null), inMatch: false, hostId: null, settings: null }])
+      Config.TABLES.map((t) => [t.id, { seats: t.seats.map(() => null), inMatch: false, hostId: null, settings: null }]),
     );
     this.mySeat = null; // {tableId, seat} | null
     this.moved = false;
   }
 
   start(playerId, spawn) {
+    // Preserve current remotes from title-screen live tour until snapshot syncs.
+    const existingRemotes = this.remotes;
+    const existingTables = this.tables;
     this.clear();
+    this.remotes = existingRemotes;
+    this.tables = existingTables;
     this.active = true;
     this.playerId = playerId;
     this.me.x = spawn.x;
@@ -51,9 +60,18 @@ export class World {
       seen.add(p.id);
       const r = this.remotes.get(p.id);
       if (!r) {
-        this.remotes.set(p.id, { ...p, tx: p.x, ty: p.y, facing: 'down', walkPhase: 0 });
+        this.remotes.set(p.id, {
+          ...p,
+          tx: p.x,
+          ty: p.y,
+          facing: 'down',
+          seatFacing: null,
+          walkPhase: 0,
+        });
       } else {
-        const facing = directionFromDelta(p.x - r.tx, p.y - r.ty, r.facing);
+        const facing = p.seated && r.seatFacing
+          ? r.seatFacing
+          : directionFromDelta(p.x - r.tx, p.y - r.ty, r.facing);
         Object.assign(r, { name: p.name, color: p.color, seated: p.seated, tx: p.x, ty: p.y, facing });
         if (p.seated) {
           r.x = p.x;
@@ -72,6 +90,9 @@ export class World {
 
   applyTables(list) {
     this.mySeat = null;
+    this.me.seated = false;
+    for (const r of this.remotes.values()) r.seatFacing = null;
+
     for (const t of list) {
       const st = this.tables.get(t.id);
       if (!st) continue;
@@ -83,9 +104,16 @@ export class World {
         if (pid === this.playerId) {
           this.mySeat = { tableId: t.id, seat: seatIdx };
           this.me.facing = faceTowardTable;
+          this.me.seated = true;
+          this.me.walkPhase = 0;
         } else {
           const r = this.remotes.get(pid);
-          if (r) r.facing = faceTowardTable;
+          if (r) {
+            r.seatFacing = faceTowardTable;
+            r.facing = faceTowardTable;
+            r.seated = true;
+            r.walkPhase = 0;
+          }
         }
       });
     }
@@ -97,37 +125,55 @@ export class World {
   }
 
   update(dt, axis) {
-    if (this.mySeat === null && (axis.x || axis.y)) {
+    if (this.active && this.mySeat === null && (axis.x || axis.y)) {
       const step = Config.PLAYER.speed * dt;
       const prevX = this.me.x;
       const prevY = this.me.y;
       const next = Physics.moveWithCollision(prevX, prevY, axis.x * step, axis.y * step, Config.PLAYER.radius);
       this.me.facing = directionFromDelta(axis.x, axis.y, this.me.facing);
-      if (next.x !== prevX || next.y !== prevY) {
+      const dx = next.x - prevX;
+      const dy = next.y - prevY;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 0.001) {
         this.me.x = next.x;
         this.me.y = next.y;
-        this.me.walkPhase += Math.hypot(next.x - prevX, next.y - prevY) * 0.14;
+        this.vx = dx / Math.max(dt, 0.001);
+        this.vy = dy / Math.max(dt, 0.001);
+        this.me.walkPhase += dist * 0.14;
+        this._stepDist += dist;
+        if (this._stepDist >= 24) {
+          this._stepDist = 0;
+          if (this.onStep) this.onStep(next.x, next.y, axis.x, axis.y);
+        }
         this.moved = true;
       } else {
+        this.vx = 0;
+        this.vy = 0;
         this.me.walkPhase = 0;
       }
     } else {
+      this.vx = 0;
+      this.vy = 0;
       this.me.walkPhase = 0;
+      this._stepDist = 0;
     }
 
     const k = 1 - Math.exp(-14 * dt); // frame-rate-independent smoothing
     for (const r of this.remotes.values()) {
+      if (r.seated && r.seatFacing) r.facing = r.seatFacing;
       const dx = r.tx - r.x;
       const dy = r.ty - r.y;
       const dist = Math.hypot(dx, dy);
-      if (dist < 0.25) {
+      if (dist < 0.25 || r.seated) {
         r.x = r.tx;
         r.y = r.ty;
         r.walkPhase = 0;
       } else {
-        r.x += dx * k;
-        r.y += dy * k;
-        if (!r.seated) r.walkPhase += dist * k * 0.14;
+        const moveX = dx * k;
+        const moveY = dy * k;
+        r.x += moveX;
+        r.y += moveY;
+        r.walkPhase += Math.hypot(moveX, moveY) * 0.14;
       }
     }
   }

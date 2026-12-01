@@ -45,12 +45,12 @@ export const Config = {
   LOOK: Object.freeze({
     fontFamily: '"Pixelify Sans", system-ui, sans-serif',
     label: Object.freeze({
-      size: 13,
-      weight: 700,
-      spacing: 0.3,
+      size: 14,
+      weight: 400,
+      spacing: 0.2,
       padX: 6,
       padY: 3,
-      plateAlpha: 0.84,
+      plateAlpha: 0.86,
       textAlpha: 1,
     }),
   }),

@@ -51,6 +51,8 @@ export class GameServer {
 
   connect(clientId, send) {
     this.clients.set(clientId, { id: clientId, send, playerId: null });
+    send({ type: 'tables', data: this._tablesPayload() });
+    send({ type: 'snapshot', data: { full: true, removed: [], players: this._playerList(true) } });
   }
 
   disconnect(clientId) {
@@ -95,15 +97,24 @@ export class GameServer {
 
   // ---- bots ----------------------------------------------------------
 
+  _findSafeSpot(x1, x2, y1, y2) {
+    for (let i = 0; i < 20; i++) {
+      const pt = Physics.clampToWorld(Util.randInt(x1, x2), Util.randInt(y1, y2), Config.PLAYER.radius);
+      if (!Physics.collidesWithTables(pt.x, pt.y, Config.PLAYER.radius)) return pt;
+    }
+    return { x: 760, y: 320 };
+  }
+
   addBot(name, color) {
+    const pos = this._findSafeSpot(620, 910, 80, 540);
     const player = {
       id: 'bot:' + ++this.botSeq,
       username: null,
       clientId: null,
       displayName: name,
       color,
-      x: Util.randInt(620, 920),
-      y: Util.randInt(60, 580),
+      x: pos.x,
+      y: pos.y,
       tableId: null,
       seat: null,
       matchId: null,
@@ -134,7 +145,7 @@ export class GameServer {
       return client.send({ type: 'authError', data: { message: 'This account is already logged in.' } });
     }
 
-    const spawn = { x: Util.randInt(760, 860), y: Util.randInt(260, 380) };
+    const spawn = this._findSafeSpot(760, 860, 260, 380);
     const player = {
       id: 'u:' + profile.username,
       username: profile.username,
@@ -305,7 +316,7 @@ export class GameServer {
     }
   }
 
-  /** Put a player back on their feet, just outside their seat. */
+  /** Put a player back on their feet, just outside their seat, collision-free. */
   _unseat(player) {
     const cfg = Config.TABLE_BY_ID[player.tableId];
     const seat = cfg.seats[player.seat];
@@ -315,8 +326,13 @@ export class GameServer {
     player.tableId = null;
     player.seat = null;
     player.lastMoveAt = Date.now();
-    const stand = Physics.clampToWorld(seat.x + (dx / len) * 36, seat.y + (dy / len) * 36);
-    this._setPosition(player, stand.x, stand.y);
+    const stand = Physics.clampToWorld(seat.x + (dx / len) * 36, seat.y + (dy / len) * 36, Config.PLAYER.radius);
+    if (!Physics.collidesWithTables(stand.x, stand.y, Config.PLAYER.radius)) {
+      this._setPosition(player, stand.x, stand.y);
+      return;
+    }
+    const fallback = Physics.clampToWorld(seat.x, seat.y, Config.PLAYER.radius);
+    this._setPosition(player, fallback.x, fallback.y);
   }
 
   // ---- matches -------------------------------------------------------
@@ -415,7 +431,7 @@ export class GameServer {
 
   _broadcast(msg) {
     for (const client of this.clients.values()) {
-      if (client.playerId) client.send(msg);
+      client.send(msg);
     }
   }
 

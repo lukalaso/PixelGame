@@ -15,18 +15,23 @@ export const Physics = {
   },
 
   collidesWithTables(x, y, r = Config.PLAYER.radius) {
+    const rSq = r * r;
     for (let i = 0; i < Config.TABLES.length; i++) {
       const t = Config.TABLES[i];
-      if (Math.abs(x - t.x) < t.w / 2 + r && Math.abs(y - t.y) < t.h / 2 + r) {
-        return t;
-      }
+      const hw = t.w / 2;
+      const hh = t.h / 2;
+      const dx = x - Util.clamp(x, t.x - hw, t.x + hw);
+      const dy = y - Util.clamp(y, t.y - hh, t.y + hh);
+      if (dx * dx + dy * dy < rSq) return t;
     }
     if (Config.PROPS) {
       for (let i = 0; i < Config.PROPS.length; i++) {
         const p = Config.PROPS[i];
-        if (Math.abs(x - p.x) < p.w / 2 + r && Math.abs(y - p.y) < p.h / 2 + r) {
-          return p;
-        }
+        const hw = p.w / 2;
+        const hh = p.h / 2;
+        const dx = x - Util.clamp(x, p.x - hw, p.x + hw);
+        const dy = y - Util.clamp(y, p.y - hh, p.y + hh);
+        if (dx * dx + dy * dy < rSq) return p;
       }
     }
     return null;

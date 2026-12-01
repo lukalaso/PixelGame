@@ -12,57 +12,82 @@
   <link rel="preload" href="fonts/PressStart2P.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body data-state="title">
   <div id="app">
-    <canvas id="game" width="960" height="640"></canvas>
+    <canvas id="game" data-testid="game-canvas"></canvas>
 
     <div id="hud" hidden>
-      <div id="hud-top">
+      <div id="hud-left">
+        <span id="hud-swatch" aria-hidden="true"></span>
         <span id="hud-name"></span>
+        <span class="hud-sep" aria-hidden="true">·</span>
         <span id="hud-level"></span>
-        <button id="btn-sfx" type="button" aria-label="Toggle sound">♪ On</button>
+      </div>
+
+      <div id="hud-top">
+        <button id="btn-sfx" type="button" aria-label="Toggle sound">
+          <svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 9h4l5-4v14l-5-4H4V9z" fill="currentColor" stroke="#24160e" stroke-width="1.5" stroke-linejoin="miter"/>
+            <path id="sfx-waves" d="M16 8.5c1.5 1.5 1.5 5.5 0 7M18.8 6c2.6 2.8 2.6 9.2 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/>
+            <path id="sfx-mute" d="M16 9l5 6M21 9l-5 6" fill="none" stroke="#c4503a" stroke-width="2.2" stroke-linecap="square" hidden/>
+          </svg>
+          <span id="sfx-label">On</span>
+        </button>
         <button id="btn-profile" type="button">Profile</button>
         <button id="btn-logout" type="button">Log out</button>
       </div>
+
       <div id="hud-bottom">
-        <div id="hud-prompt" hidden></div>
-        <button id="btn-settings" hidden>Game settings</button>
+        <button id="hud-prompt" type="button" hidden></button>
+        <button id="btn-settings" type="button" hidden>Game settings</button>
       </div>
-      <div id="hud-help">WASD / arrows: walk · E: sit or stand up</div>
+      <div id="hud-help">WASD / Arrows Move · E Sit or Stand · P Profile · M Sound</div>
     </div>
 
-    <section id="screen-auth" class="overlay">
-      <div class="panel">
-        <h1>Quiz Battle</h1>
-        <p class="auth-sub">Walk up to a table, challenge bots or rivals, and earn XP.</p>
-        <div id="auth-tabs">
-          <button type="button" data-mode="login">Log in</button>
-          <button type="button" data-mode="register">Register</button>
+    <section id="screen-auth" class="overlay auth-overlay">
+      <div class="panel auth-panel">
+        <div class="brand-lockup">
+          <svg class="brand-emblem" viewBox="0 0 48 48" aria-hidden="true">
+            <rect x="4" y="4" width="40" height="40" fill="#4e3525" stroke="#24160e" stroke-width="3"/>
+            <rect x="8" y="8" width="32" height="32" fill="#6e472b" stroke="#f2c14e" stroke-width="2"/>
+            <path d="M15 33L29 14l4 4L19 37l-5 1 1-5z" fill="#f5e8c8" stroke="#24160e" stroke-width="2"/>
+            <path d="M33 33L19 14l-4 4 14 19 5 1-1-5z" fill="#e2c878" stroke="#24160e" stroke-width="2"/>
+            <path d="M18 14l3-5 3 4 3-4 3 5H18z" fill="#f2c14e" stroke="#24160e" stroke-width="2"/>
+          </svg>
+          <div>
+            <h1>Quiz Battle</h1>
+            <p class="auth-sub">Pull up a chair, challenge rivals &amp; earn XP.</p>
+          </div>
+        </div>
+        <div id="auth-tabs" role="tablist" aria-label="Account mode">
+          <button type="button" role="tab" data-mode="login" aria-selected="true">Log in</button>
+          <button type="button" role="tab" data-mode="register" aria-selected="false">Register</button>
         </div>
         <form id="auth-form" autocomplete="off">
           <label>Username <input id="auth-username" maxlength="16" required></label>
           <label>Password <input id="auth-password" type="password" required></label>
           <label id="auth-display-row" hidden>Display name <input id="auth-display" maxlength="16"></label>
-          <p id="auth-error" class="error"></p>
+          <p id="auth-error" class="error" role="alert"></p>
           <div class="auth-actions">
             <button id="auth-submit" type="submit" class="primary">Log in</button>
-            <button id="btn-quick-login" type="button">Quick login (test)</button>
+            <button id="btn-quick-login" type="button" data-start="true">Quick play</button>
           </div>
         </form>
       </div>
+      <div class="title-controls-hint">WASD / Arrows Move · E Sit or Stand · P Profile · M Sound</div>
     </section>
 
     <section id="screen-profile" class="overlay" hidden>
       <div class="panel">
         <h2>Your profile</h2>
-        <p id="profile-stats"></p>
+        <div id="profile-stats"></div>
         <div class="xp-bar" aria-hidden="true"><div id="profile-xp-fill"></div></div>
         <p id="profile-xp-next" class="hint"></p>
         <form id="profile-form" autocomplete="off">
           <label>Display name <input id="profile-display" maxlength="16" required></label>
-          <div class="field-label">Colour</div>
+          <div class="field-label">Character colour</div>
           <div id="profile-colors"></div>
-          <p id="profile-error" class="error"></p>
+          <p id="profile-error" class="error" role="alert"></p>
           <div class="row">
             <button type="submit" class="primary">Save</button>
             <button type="button" id="btn-profile-close">Close</button>
@@ -105,15 +130,19 @@
       </header>
 
       <main class="match-body">
-        <div class="timer"><div id="timer-fill"></div></div>
-        <div id="timer-text"></div>
-        <h2 id="match-question"></h2>
+        <div class="timer-wrap">
+          <div class="timer"><div id="timer-fill"></div></div>
+          <div id="timer-text"></div>
+        </div>
+        <div class="question-card">
+          <h2 id="match-question"></h2>
+        </div>
         <div id="match-options"></div>
         <p id="match-status" aria-live="polite"></p>
       </main>
 
       <footer>
-        <span class="hint">Most correct answers wins. A tie goes to the faster team.</span>
+        <span class="hint">Most correct answers wins. Ties break on total answer speed.</span>
         <div class="forfeit-box">
           <button id="btn-forfeit" type="button" class="danger">Leave match</button>
           <div id="forfeit-confirm" hidden>
@@ -130,12 +159,12 @@
           <p id="end-detail"></p>
           <div id="end-board"></div>
           <p id="end-xp"></p>
-          <button id="btn-match-close" class="primary">Back to lobby</button>
+          <button id="btn-match-close" type="button" class="primary">Back to lobby</button>
         </div>
       </div>
     </section>
 
-    <div id="toast" hidden></div>
+    <div id="toast" role="status" aria-live="polite" hidden></div>
   </div>
 
   <script type="module" src="js/main.js"></script>

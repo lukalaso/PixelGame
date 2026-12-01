@@ -19,7 +19,7 @@ function setText(node, text) {
 
 /**
  * All DOM work lives here. Emits intent events (login, register, saveProfile, logout,
- * createGame, cancelCreate, editSettings, answer, forfeit) and knows nothing about the network.
+ * createGame, cancelCreate, editSettings, answer, forfeit, uiChanged) and knows nothing about the network.
  */
 export class UI extends Emitter {
   constructor() {
@@ -30,7 +30,7 @@ export class UI extends Emitter {
     this.pickedColor = Config.COLORS[0];
     this.toastTimer = null;
     this.create = { open: false, isNew: false, topics: new Set(), rounds: Config.MATCH.defaultRounds };
-    this.lastTimerWidth = '';
+    this.lastTimerScale = '';
     this._bindAuth();
     this._bindHud();
     this._bindProfile();
@@ -40,6 +40,10 @@ export class UI extends Emitter {
 
   isBlocking() {
     return ['screen-auth', 'screen-profile', 'screen-create', 'screen-match'].some((id) => !$(id).hidden);
+  }
+
+  isAuthOpen() {
+    return !$('screen-auth').hidden;
   }
 
   isMatchOpen() {
@@ -54,7 +58,7 @@ export class UI extends Emitter {
 
   _bindAuth() {
     document.querySelectorAll('#auth-tabs button').forEach((b) =>
-      b.addEventListener('click', () => this._setAuthMode(b.dataset.mode))
+      b.addEventListener('click', () => this._setAuthMode(b.dataset.mode)),
     );
     for (const id of ['auth-username', 'auth-password', 'auth-display']) {
       $(id).addEventListener('input', () => this.setAuthError(''));
@@ -68,7 +72,8 @@ export class UI extends Emitter {
         displayName: $('auth-display').value,
       });
     });
-    $('btn-quick-login').addEventListener('click', () => {
+    $('btn-quick-login').addEventListener('click', (e) => {
+      e.currentTarget.blur();
       this.setAuthError('');
       this.emit('quickLogin');
     });
@@ -77,7 +82,11 @@ export class UI extends Emitter {
 
   _setAuthMode(mode) {
     this.authMode = mode;
-    document.querySelectorAll('#auth-tabs button').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+    document.querySelectorAll('#auth-tabs button').forEach((b) => {
+      const active = b.dataset.mode === mode;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-selected', String(active));
+    });
     $('auth-display-row').hidden = mode !== 'register';
     $('auth-submit').textContent = mode === 'login' ? 'Log in' : 'Create account';
     this.setAuthError('');
@@ -93,23 +102,33 @@ export class UI extends Emitter {
     $('hud').hidden = true;
     this.setAuthError('');
     $('auth-username').focus();
+    this.emit('uiChanged');
   }
 
   hideAuth() {
     $('screen-auth').hidden = true;
     $('hud').hidden = false;
+    this.emit('uiChanged');
   }
 
   // ---- HUD & profile ----------------------------------------------------
 
+  _syncSfxButton() {
+    $('sfx-label').textContent = Sfx.muted ? 'Off' : 'On';
+    $('sfx-waves').hidden = Sfx.muted;
+    $('sfx-mute').hidden = !Sfx.muted;
+    $('btn-sfx').setAttribute('aria-pressed', String(!Sfx.muted));
+  }
+
+  toggleMute() {
+    Sfx.toggleMute();
+    this._syncSfxButton();
+  }
+
   _bindHud() {
-    const syncSfx = () => {
-      $('btn-sfx').textContent = Sfx.muted ? '♪ Off' : '♪ On';
-    };
-    syncSfx();
+    this._syncSfxButton();
     $('btn-sfx').addEventListener('click', (e) => {
-      Sfx.toggleMute();
-      syncSfx();
+      this.toggleMute();
       e.currentTarget.blur();
     });
     $('btn-logout').addEventListener('click', (e) => {
@@ -181,7 +200,7 @@ export class UI extends Emitter {
   _pickColor(color) {
     this.pickedColor = color;
     document.querySelectorAll('#profile-colors .swatch').forEach((b) =>
-      b.classList.toggle('active', b.dataset.color === color)
+      b.classList.toggle('active', b.dataset.color === color),
     );
   }
 
@@ -193,20 +212,20 @@ export class UI extends Emitter {
     this.profile = profile;
     $('hud-name').textContent = profile.displayName;
     $('hud-level').textContent = 'Lv ' + profile.level;
+    $('hud-swatch').style.background = profile.color;
+
     const top = el('div', 'pstat-row');
     top.append(
       document.createTextNode(`@${profile.username} · Level ${profile.level} · `),
-      el('span', 'pstat pstat-xp', `${profile.xp} XP`),
-    );
-    const wlStack = el('div', 'pstat-stack');
-    wlStack.append(
-      el('span', 'pstat pstat-win', `Wins ${profile.wins}`),
-      el('span', 'pstat pstat-loss', `Losses ${profile.losses}`),
+      el('span', 'pstat-xp', `${profile.xp} XP`),
     );
     const record = el('div', 'pstat-record');
     record.append(
-      wlStack,
-      el('span', 'pstat-draws', `· Draws ${profile.draws}`),
+      el('span', 'pstat-win', `${profile.wins} Wins`),
+      document.createTextNode(' · '),
+      el('span', 'pstat-loss', `${profile.losses} Losses`),
+      document.createTextNode(' · '),
+      el('span', 'pstat-draws', `${profile.draws} Draws`),
     );
     $('profile-stats').replaceChildren(top, record);
     const progress = profile.xp % 100;
@@ -221,11 +240,13 @@ export class UI extends Emitter {
     this.setProfileError('');
     $('screen-profile').hidden = false;
     $('profile-display').focus();
+    this.emit('uiChanged');
   }
 
   closeProfile() {
     $('screen-profile').hidden = true;
     this.setProfileError('');
+    this.emit('uiChanged');
   }
 
   // ---- create / edit game -----------------------------------------------
@@ -268,7 +289,7 @@ export class UI extends Emitter {
     document.addEventListener('keydown', (e) => {
       if (!this.create.open) return;
       if (e.code === 'Escape') {
-        e.stopPropagation(); // keep the lobby's own Escape handler from also standing us up
+        e.stopPropagation();
         this._cancelCreate();
       } else if (e.code === 'Enter' && !$('btn-create-confirm').disabled) {
         e.preventDefault();
@@ -285,7 +306,6 @@ export class UI extends Emitter {
     return this.create.isNew;
   }
 
-  /** settings = null opens a fresh "create game" dialog; otherwise edits existing settings. */
   openCreate(settings) {
     const s = settings || { topics: Object.keys(Topics), rounds: Config.MATCH.defaultRounds };
     this.create = { open: true, isNew: !settings, topics: new Set(s.topics), rounds: s.rounds };
@@ -294,11 +314,13 @@ export class UI extends Emitter {
     $('btn-create-confirm').disabled = false;
     $('screen-create').hidden = false;
     this._refreshCreate();
+    this.emit('uiChanged');
   }
 
   closeCreate() {
     this.create.open = false;
     $('screen-create').hidden = true;
+    this.emit('uiChanged');
   }
 
   resetCreateBusy() {
@@ -332,7 +354,7 @@ export class UI extends Emitter {
   _confirmCreate() {
     const c = this.create;
     this.emit('createGame', { topics: [...c.topics], rounds: c.rounds });
-    if (c.isNew) $('btn-create-confirm').disabled = true; // closes when the server confirms
+    if (c.isNew) $('btn-create-confirm').disabled = true;
     else this.closeCreate();
   }
 
@@ -402,7 +424,9 @@ export class UI extends Emitter {
     this._renderTeam('left', data.players.filter((p) => p.team === me.team));
     this._renderTeam('right', data.players.filter((p) => p.team !== me.team));
     this._setScore({ A: 0, B: 0 });
-    this.lastTimerWidth = '';
+    this.lastTimerScale = '';
+    $('timer-fill').style.transform = 'scaleX(1)';
+    this.emit('uiChanged');
   }
 
   _renderTeam(side, players) {
@@ -412,6 +436,7 @@ export class UI extends Emitter {
       const span = el('span', 'pname');
       span.dataset.id = p.id;
       span.style.setProperty('--player', p.color);
+      span.appendChild(el('span', 'pname-dot'));
       span.appendChild(document.createTextNode(p.name));
       span.appendChild(el('i', 'mark'));
       box.appendChild(span);
@@ -449,6 +474,7 @@ export class UI extends Emitter {
     box.replaceChildren();
     data.question.options.forEach((text, i) => {
       const b = el('button', 'option');
+      b.type = 'button';
       b.dataset.label = text;
       b.appendChild(el('span', 'key', String(i + 1)));
       b.appendChild(document.createTextNode(text));
@@ -530,7 +556,7 @@ export class UI extends Emitter {
     for (const team of [m.myTeam, m.myTeam === 'A' ? 'B' : 'A']) {
       const group = el('div', 'board-team');
       group.appendChild(
-        el('div', 'board-head', team === m.myTeam ? `Your team · ${data.score[team]}` : `Opponents · ${data.score[team]}`)
+        el('div', 'board-head', team === m.myTeam ? `Your team · ${data.score[team]}` : `Opponents · ${data.score[team]}`),
       );
       for (const r of data.results.filter((x) => x.team === team)) {
         group.appendChild(el('div', 'board-row', `${r.name}: ${r.correct} correct`));
@@ -557,17 +583,18 @@ export class UI extends Emitter {
     this.match = null;
     this._resetForfeitConfirm(false);
     $('screen-match').hidden = true;
+    this.emit('uiChanged');
   }
 
-  /** Called every frame: drains the timer bar and label (DOM is only touched on change). */
+  /** Called every frame: drains the timer bar via compositor-only scaleX transform. */
   tick(now) {
     const m = this.match;
     if (!m || m.phase === 'ended') return;
     const left = Math.max(0, m.endsAt - now);
-    const width = Math.round((left / m.durationMs) * 100) + '%';
-    if (width !== this.lastTimerWidth) {
-      this.lastTimerWidth = width;
-      $('timer-fill').style.width = width;
+    const ratio = (left / Math.max(1, m.durationMs)).toFixed(3);
+    if (ratio !== this.lastTimerScale) {
+      this.lastTimerScale = ratio;
+      $('timer-fill').style.transform = `scaleX(${ratio})`;
     }
     const secs = Math.ceil(left / 1000);
     setText($('timer-text'), m.phase === 'countdown' ? `Starting in ${secs}…` : secs + 's');

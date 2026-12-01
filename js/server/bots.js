@@ -4,7 +4,16 @@ import { Physics } from '../shared/physics.js';
 
 const { randInt } = Util;
 const NAMES = ['Pixel', 'Nova', 'Byte', 'Kiwi', 'Mochi', 'Echo', 'Sprout', 'Comet'];
-const WANDER = { x1: 600, x2: 905, y1: 72, y2: 560 };
+const WANDER_ZONES = [
+  { x1: 600, x2: 905, y1: 82, y2: 545 },
+  { x1: 270, x2: 345, y1: 85, y2: 545 },
+  { x1: 560, x2: 680, y1: 95, y2: 530 },
+];
+
+function pickWanderPoint() {
+  const z = WANDER_ZONES[randInt(0, WANDER_ZONES.length - 1)];
+  return { x: randInt(z.x1, z.x2), y: randInt(z.y1, z.y2) };
+}
 
 /**
  * Server-side bots: they wander the lobby, steer around tables, join configured
@@ -161,7 +170,7 @@ export class BotController {
     }
 
     if (now < bot.idleUntil) return;
-    bot.target = { x: randInt(WANDER.x1, WANDER.x2), y: randInt(WANDER.y1, WANDER.y2) };
+    bot.target = pickWanderPoint();
     bot.via = null;
     bot.stuckTicks = 0;
   }
@@ -182,7 +191,7 @@ export class BotController {
     bot.via = null;
     bot.stuckTicks = 0;
     bot.idleUntil = now + 250;
-    bot.target = { x: randInt(WANDER.x1, WANDER.x2), y: randInt(WANDER.y1, WANDER.y2) };
+    bot.target = pickWanderPoint();
   }
 
   _hasHuman(table) {

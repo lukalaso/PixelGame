@@ -31,6 +31,10 @@ class SoundFX {
     return this.ctx;
   }
 
+  _jitter(freq, pct = 0.06) {
+    return freq * (1 + (Math.random() * 2 - 1) * pct);
+  }
+
   _tone(freq, dur, { type = 'triangle', gain = 0.06, delay = 0, slide = null } = {}) {
     const ctx = this._ensureCtx();
     if (!ctx || ctx.state !== 'running') return;
@@ -52,8 +56,11 @@ class SoundFX {
   play(kind) {
     if (this.muted) return;
     switch (kind) {
+      case 'step':
+        this._tone(this._jitter(145, 0.1), 0.032, { type: 'triangle', gain: 0.014, slide: 95 });
+        break;
       case 'click':
-        this._tone(520, 0.05, { gain: 0.04, slide: 620 });
+        this._tone(this._jitter(520, 0.05), 0.05, { gain: 0.04, slide: 620 });
         break;
       case 'sit':
         this._tone(392, 0.07, { gain: 0.05 });
@@ -66,7 +73,7 @@ class SoundFX {
         this._tone(587.33, 0.08, { gain: 0.045 });
         break;
       case 'lock':
-        this._tone(480, 0.06, { type: 'sine', gain: 0.05, slide: 640 });
+        this._tone(this._jitter(480, 0.04), 0.06, { type: 'sine', gain: 0.05, slide: 640 });
         break;
       case 'correct':
         this._tone(523.25, 0.08, { gain: 0.06 });
@@ -74,7 +81,7 @@ class SoundFX {
         this._tone(783.99, 0.14, { delay: 0.14, gain: 0.06 });
         break;
       case 'wrong':
-        this._tone(240, 0.12, { type: 'sawtooth', gain: 0.04, slide: 170 });
+        this._tone(240, 0.12, { type: 'sawtooth', gain: 0.038, slide: 165 });
         break;
       case 'win':
         this._tone(523.25, 0.09, { gain: 0.06 });
