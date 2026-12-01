@@ -449,6 +449,7 @@ export class UI extends Emitter {
     box.replaceChildren();
     data.question.options.forEach((text, i) => {
       const b = el('button', 'option');
+      b.dataset.label = text;
       b.appendChild(el('span', 'key', String(i + 1)));
       b.appendChild(document.createTextNode(text));
       b.addEventListener('click', () => this._answer(i));
@@ -501,11 +502,13 @@ export class UI extends Emitter {
     $('timer-fill').classList.remove('urgent');
     if (mine && mine.correct) Sfx.play('correct');
     else Sfx.play('wrong');
+    const answerText = buttons[data.correctIndex]?.dataset.label;
+    const reveal = answerText ? ` The answer: ${answerText}` : '';
     $('match-status').textContent = !mine || mine.choice === null
-      ? 'Time is up. No answer from you.'
+      ? `Time is up. No answer from you.${reveal}`
       : mine.correct
         ? 'Correct!'
-        : 'Not quite.';
+        : `Not quite.${reveal}`;
     this._setScore(data.score);
   }
 
