@@ -9,10 +9,13 @@ npm run dev
 ```
 Then open `http://localhost:3000`.
 
-Run syntax checks:
+Run syntax checks and the automated game-rule tests:
 ```bash
 npm run lint
+npm test
 ```
+
+Questions live in `js/shared/questions.js` (20 per topic). To add one, append an entry with a unique `id`, a `topic`, the `options` and the index of the correct `answer`; `npm test` checks that the bank is well formed.
 
 ## How it plays
 - Register or log in (accounts persist in `localStorage`), edit your display name and colour.
@@ -27,6 +30,7 @@ index.html          App shell & overlays
 style.css           Pixel UI styling
 server.js           Express static server (port 3000)
 package.json        npm scripts & dependencies
+tests/              Node test suite (match rules, accounts, bots, server flow)
 fonts/              Bundled Pixelify Sans & Press Start 2P fonts
 assets/             Optional pixel-art PNG sprites (falls back to shapes)
 js/

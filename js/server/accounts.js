@@ -43,6 +43,14 @@ export class AccountStore {
     return { users: {} };
   }
 
+  /**
+   * Other tabs share the same localStorage. Re-read it before touching account data so
+   * one tab's save never overwrites another tab's XP, wins or new accounts.
+   */
+  _refresh() {
+    if (this.storage) this.data = this._load();
+  }
+
   _save() {
     if (!this.storage) return;
     try {
@@ -66,6 +74,7 @@ export class AccountStore {
   }
 
   register({ username, password, displayName }) {
+    this._refresh();
     const name = String(username ?? '').trim().toLowerCase();
     if (!/^[a-z0-9_]{3,16}$/.test(name)) return fail('Username: 3-16 letters, numbers or _');
     if (String(password ?? '').length < 6) return fail('Password must be at least 6 characters');
@@ -94,6 +103,7 @@ export class AccountStore {
   }
 
   login({ username, password }) {
+    this._refresh();
     const user = this.data.users[String(username ?? '').trim().toLowerCase()];
     if (!user || user.passHash !== hash(user.salt + String(password ?? ''))) {
       return fail('Wrong username or password');
@@ -102,6 +112,7 @@ export class AccountStore {
   }
 
   quickLogin() {
+    this._refresh();
     const name = 'tester';
     let user = this.data.users[name];
     if (!user) {
@@ -125,6 +136,7 @@ export class AccountStore {
   }
 
   updateProfile(username, { displayName, color }) {
+    this._refresh();
     const user = this.data.users[username];
     if (!user) return fail('Unknown account');
     const dn = cleanDisplayName(displayName);
@@ -137,6 +149,7 @@ export class AccountStore {
   }
 
   recordResult(username, { outcome, xp }) {
+    this._refresh();
     const user = this.data.users[username];
     if (!user) return null;
     user.xp += xp;

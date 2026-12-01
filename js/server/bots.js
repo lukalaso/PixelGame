@@ -46,7 +46,9 @@ export class BotController {
     for (const p of match.players) {
       const bot = this.byId.get(p.id);
       if (!bot) continue;
-      const maxDelay = Math.max(1800, Config.MATCH.questionMs - 1500);
+      // Bots answer within a believable window instead of sometimes using the whole timer,
+      // so a human is never left staring at a stalled round.
+      const maxDelay = Math.max(1800, Math.min(Config.MATCH.questionMs - 1500, 9000));
       const minDelay = Math.min(1500, maxDelay);
       this.pendingAnswers.push({
         match,

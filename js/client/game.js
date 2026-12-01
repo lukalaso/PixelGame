@@ -45,8 +45,13 @@ export class Game {
     });
 
     net.on('profileUpdated', ({ profile }) => {
+      const previousLevel = ui.profile ? ui.profile.level : null;
       world.setSelf(profile);
       ui.setProfile(profile);
+      if (previousLevel !== null && profile.level > previousLevel) {
+        ui.toast(`Level up! You are now level ${profile.level}`);
+        Sfx.play('win');
+      }
       if (this.savingProfile) {
         this.savingProfile = false;
         ui.closeProfile();
