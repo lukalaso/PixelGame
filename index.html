@@ -50,15 +50,31 @@
     <section id="screen-auth" class="overlay auth-overlay">
       <div class="panel auth-panel">
         <div class="brand-lockup">
-          <svg class="brand-emblem" viewBox="0 0 48 48" aria-hidden="true">
-            <rect x="4" y="4" width="40" height="40" fill="#4e3525" stroke="#24160e" stroke-width="3"/>
-            <rect x="8" y="8" width="32" height="32" fill="#6e472b" stroke="#f2c14e" stroke-width="2"/>
-            <path d="M15 33L29 14l4 4L19 37l-5 1 1-5z" fill="#f5e8c8" stroke="#24160e" stroke-width="2"/>
-            <path d="M33 33L19 14l-4 4 14 19 5 1-1-5z" fill="#e2c878" stroke="#24160e" stroke-width="2"/>
-            <path d="M18 14l3-5 3 4 3-4 3 5H18z" fill="#f2c14e" stroke="#24160e" stroke-width="2"/>
+          <svg class="brand-emblem" viewBox="0 0 48 48" aria-hidden="true" shape-rendering="crispEdges">
+            <rect x="2" y="2" width="44" height="44" fill="#2d170d"/>
+            <rect x="4" y="4" width="40" height="40" fill="#7d4d2c"/>
+            <rect x="6" y="6" width="36" height="36" fill="#5b3922"/>
+            <rect x="8" y="8" width="32" height="32" fill="#3d2416" stroke="#e8b948" stroke-width="2"/>
+            <!-- Golden Crown -->
+            <path d="M16 16h16v4H16zM16 12h4v4h-4zM22 10h4v6h-4zM28 12h4v4h-4z" fill="#e8b948"/>
+            <rect x="23" y="12" width="2" height="2" fill="#fff7e0"/>
+            <rect x="18" y="17" width="2" height="2" fill="#a6382f"/>
+            <rect x="23" y="17" width="2" height="2" fill="#6eab4e"/>
+            <rect x="28" y="17" width="2" height="2" fill="#a6382f"/>
+            <!-- Illuminated Open Book -->
+            <rect x="11" y="22" width="26" height="14" fill="#2d170d"/>
+            <rect x="12" y="23" width="11" height="11" fill="#fff7e0"/>
+            <rect x="25" y="23" width="11" height="11" fill="#f3e4c3"/>
+            <rect x="23" y="23" width="2" height="12" fill="#b38024"/>
+            <rect x="14" y="25" width="7" height="2" fill="#7d4d2c"/>
+            <rect x="14" y="29" width="6" height="2" fill="#b57d50"/>
+            <rect x="27" y="25" width="7" height="2" fill="#7d4d2c"/>
+            <rect x="27" y="29" width="5" height="2" fill="#b57d50"/>
+            <rect x="21" y="34" width="3" height="5" fill="#a6382f"/>
           </svg>
           <div>
             <h1>Quiz Battle</h1>
+            <p class="auth-sub">Library Trivia Guild</p>
           </div>
         </div>
         <div id="auth-tabs" role="tablist" aria-label="Account mode">

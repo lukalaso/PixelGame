@@ -7,6 +7,7 @@ import { Camera } from './client/camera.js';
 import { ParticlePool } from './client/particles.js';
 import { GrassTrails } from './client/trails.js';
 import { Assets } from './client/assets.js';
+import { clearCharacterSpriteCache } from './client/characterSprites.js';
 import { Renderer } from './client/renderer.js';
 import { UI } from './client/ui.js';
 import { Game } from './client/game.js';
@@ -21,10 +22,11 @@ window.addEventListener('DOMContentLoaded', () => {
   const particles = new ParticlePool(180);
   const trails = new GrassTrails(260);
   const renderer = new Renderer(canvas, camera, particles, trails);
+  const ui = new UI();
   const game = new Game({
     canvas,
     net: Net,
-    ui: new UI(),
+    ui,
     input: new Input(),
     world: new World(),
     renderer,
@@ -34,6 +36,10 @@ window.addEventListener('DOMContentLoaded', () => {
   });
   game.start();
 
-  // Optional external sprites load in the background; the floor repaints once ready.
-  Assets.load(Config.ASSETS).then(() => renderer.rebuildFloor());
+  // Optional external sprites load in the background; floor & character sprites refresh once ready.
+  Assets.load(Config.ASSETS).then(() => {
+    clearCharacterSpriteCache();
+    renderer.rebuildFloor();
+    ui.refreshPreviews();
+  });
 });

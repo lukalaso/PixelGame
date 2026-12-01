@@ -14,13 +14,37 @@ function makeCanvas(w, h) {
   return { c, ctx };
 }
 
-function px(ctx, x, y, w, h, color) {
-  ctx.fillStyle = color;
-  ctx.fillRect(x, y, w, h);
+/**
+ * Authors crisp pixel art on an art-grid (w x h) and upscales cleanly 2x
+ * so every sprite shares the unified 2px world-pixel density.
+ */
+function makePixelSprite2x(artW, artH, drawFn) {
+  const { c: raw, ctx: rctx } = makeCanvas(artW, artH);
+  const px = (x, y, w, h, color) => {
+    rctx.fillStyle = color;
+    rctx.fillRect(x, y, w, h);
+  };
+  const grid = (rows, map, ox = 0, oy = 0) => {
+    for (let y = 0; y < rows.length; y++) {
+      const row = rows[y];
+      for (let x = 0; x < row.length; x++) {
+        const ch = row[x];
+        if (ch === '.' || ch === ' ') continue;
+        const col = map[ch];
+        if (!col) continue;
+        rctx.fillStyle = col;
+        rctx.fillRect(ox + x, oy + y, 1, 1);
+      }
+    }
+  };
+  drawFn(rctx, px, grid);
+  const { c, ctx } = makeCanvas(artW * 2, artH * 2);
+  ctx.drawImage(raw, 0, 0, artW * 2, artH * 2);
+  return c;
 }
 
 /**
- * Baked 3-frame pixel candle flame sprite (8x12) for smooth cozy flicker on sconces, lanterns & tables.
+ * Baked 3-frame 2x pixel candle flame sprite (8x12 world px) for sconces & tables.
  */
 export function getFlameSprite(tone = 'gold', frame = 0) {
   const key = `${tone}|${frame}`;
@@ -28,444 +52,798 @@ export function getFlameSprite(tone = 'gold', frame = 0) {
   if (cached) return cached;
 
   const palettes = {
-    gold: { outer: '#f28c28', mid: '#ffd35c', core: '#fff9d6' },
+    gold: { outer: '#e87e24', mid: '#ffd35c', core: '#fff9db' },
     green: { outer: '#4b9e44', mid: '#97e36b', core: '#f2ffe0' },
-    red: { outer: '#d64538', mid: '#ff8a63', core: '#fff0cf' },
+    red: { outer: '#cf4236', mid: '#ff8a63', core: '#fff0cf' },
     slate: { outer: '#614a39', mid: '#8c7058', core: '#c2a78d' },
   };
   const pal = palettes[tone] || palettes.gold;
-  const { c, ctx } = makeCanvas(8, 12);
 
-  const shift = frame === 1 ? -1 : frame === 2 ? 1 : 0;
-  px(ctx, 2, 6, 4, 4, pal.outer);
-  px(ctx, 3 + shift, 3, 2, 4, pal.outer);
-  px(ctx, 3, 5, 2, 4, pal.mid);
-  px(ctx, 3 + Math.max(0, shift), 4, 1, 2, pal.mid);
-  px(ctx, 3, 6, 2, 2, pal.core);
+  const c = makePixelSprite2x(4, 6, (_ctx, px) => {
+    const tipX = frame === 1 ? 1 : frame === 2 ? 2 : 1;
+    px(1, 3, 2, 2, pal.outer);
+    px(tipX, 1, 1, 2, pal.outer);
+    px(1, 2, 2, 2, pal.mid);
+    px(1, 3, 1, 1, pal.core);
+  });
 
   flameCache.set(key, c);
   return c;
 }
 
 /**
- * Carved cozy wooden armchair (26x26) with curved backrest, padded cushion & floor shadow.
+ * Baked 4-frame crackling hearth fire sprite (16x12 world px) for the woodstove fireplace.
+ */
+export function getHearthFireSprite(frame = 0) {
+  const key = `hearth|${frame}`;
+  const cached = flameCache.get(key);
+  if (cached) return cached;
+
+  const frames = [
+    [
+      '...o....',
+      '..oMo.o.',
+      '.oMMMoMo',
+      'oMMCccMo',
+      'oMccccCo',
+      '.oooooo.',
+    ],
+    [
+      '....o...',
+      '.o.oMo..',
+      'oMoMMMo.',
+      'oMCcCCMo',
+      'occcccMo',
+      '.oooooo.',
+    ],
+    [
+      '..o..o..',
+      '.oMoMMo.',
+      '.oMMMMo.',
+      'oMCccCMo',
+      'oMccccCo',
+      '.oooooo.',
+    ],
+    [
+      '.o......',
+      'oMo.oMo.',
+      '.oMMMoMo',
+      'oMCcCCMo',
+      'occcccMo',
+      '.oooooo.',
+    ],
+  ];
+  const rows = frames[frame % frames.length];
+  const map = {
+    o: '#b8381d',
+    M: '#ef7626',
+    C: '#ffc947',
+    c: '#fff7c4',
+  };
+  const c = makePixelSprite2x(8, 6, (_ctx, _px, grid) => {
+    grid(rows, map, 0, 0);
+  });
+  flameCache.set(key, c);
+  return c;
+}
+
+/**
+ * Richly shaded 16-bit oak ladder-back study chair (28x28 world px, 14x14 art-px @ 2x)
+ * with slatted backrest, cushion overhang shadow, 4 distinct legs & olive/cream/gold seat.
  */
 export function getChairSprite(dir, state = 'open') {
   const key = `${dir}|${state}`;
   const cached = chairCache.get(key);
   if (cached) return cached;
 
-  const { c, ctx } = makeCanvas(26, 26);
-  const { outline, woodDark, woodMid, woodLight, woodHi, gold, goldLight, goldDark } = PALETTE;
-
-  // Soft pixel shadow ellipse
-  px(ctx, 5, 20, 16, 3, 'rgba(32, 18, 10, 0.28)');
-  px(ctx, 7, 23, 12, 1, 'rgba(32, 18, 10, 0.16)');
-
+  const { outline, woodDark, woodMid, woodLight, woodHi, oliveDark, oliveMid, oliveLight, oliveHi, gold, goldLight, goldDark, cream, creamLight, creamDim } = PALETTE;
   const rim = state === 'picked' ? gold : outline;
 
-  // Turned legs
-  px(ctx, 6, 17, 3, 4, outline);
-  px(ctx, 17, 17, 3, 4, outline);
-  px(ctx, 7, 17, 1, 3, woodDark);
-  px(ctx, 18, 17, 1, 3, woodDark);
+  const cushion = state === 'picked'
+    ? { hi: goldLight, mid: gold, edge: goldDark }
+    : state === 'taken'
+      ? { hi: '#a38262', mid: '#806044', edge: '#5c422c' }
+      : { hi: oliveHi, mid: oliveLight, edge: oliveDark };
 
-  // Rounded oak frame
-  px(ctx, 5, 6, 16, 12, rim);
-  px(ctx, 6, 5, 14, 14, rim);
-  px(ctx, 6, 7, 14, 11, woodMid);
-  px(ctx, 7, 16, 12, 2, woodDark);
+  const rawRows = [
+    '.ooo..........',
+    '.oHo..........',
+    '.oMo..oooooo..',
+    '.oLoo.oHHHHo..',
+    '.oMooomMMMMMoo',
+    '.oLooMcCCCCcMo',
+    '.oMooMccmmmcMo',
+    '.oMooMceeeeemo',
+    '.oDooDDDDDDDDo',
+    '.oDoooooooooDo',
+    '.oDo..oDo..oDo',
+    '.oo...oDo..ooo',
+    '......ooo.....',
+    '..............',
+  ];
 
-  // Velvet cushion
-  const cushionBase = state === 'picked' ? gold : state === 'taken' ? '#8c694b' : '#e0cca0';
-  const cushionHi = state === 'picked' ? goldLight : state === 'taken' ? '#a88160' : '#f9eed0';
-  const cushionEdge = state === 'picked' ? goldDark : state === 'taken' ? '#634730' : '#b89e6d';
+  const rows = dir === 'right'
+    ? rawRows.map((r) => r.split('').reverse().join(''))
+    : rawRows;
 
-  px(ctx, 7, 7, 12, 9, cushionBase);
-  px(ctx, 8, 7, 10, 2, cushionHi);
-  px(ctx, 7, 14, 12, 2, cushionEdge);
-  px(ctx, 12, 11, 2, 1, cushionEdge);
+  const map = {
+    o: rim,
+    D: woodDark,
+    M: woodMid,
+    L: woodLight,
+    H: woodHi,
+    C: state === 'open' ? creamLight : cushion.hi,
+    c: state === 'open' ? cream : cushion.hi,
+    m: state === 'open' ? creamDim : cushion.mid,
+    e: cushion.edge,
+  };
 
-  // Carved spindle backrest & top finial
-  const bx = dir === 'left' ? 3 : 19;
-  px(ctx, bx, 2, 4, 17, rim);
-  px(ctx, bx + 1, 3, 2, 15, woodLight);
-  px(ctx, bx + 1, 3, 2, 5, woodHi);
-  px(ctx, bx + 1, 14, 2, 3, woodDark);
-  px(ctx, bx + 1, 2, 2, 1, gold);
+  const c = makePixelSprite2x(14, 14, (_ctx, px, grid) => {
+    px(2, 10, 10, 2, 'rgba(45, 23, 13, 0.24)');
+    px(3, 12, 8, 1, 'rgba(45, 23, 13, 0.14)');
+    grid(rows, map, 0, 0);
+  });
 
   chairCache.set(key, c);
   return c;
 }
 
 /**
- * Baked 2.5D library quiz table with inlaid baize cloth, open trivia tomes,
- * brass inkwells, and center brass candle stand.
+ * Hand-pixeled 2.5D library quiz table with beveled walnut rim, chamfered corners,
+ * olive/slate/crimson woven runner, open illustrated trivia books with ink text lines,
+ * brass inkwell & quill, and center brass candelabrum.
  */
 export function getTableSprite(type, inMatch = false) {
   const key = `${type}|${inMatch ? 1 : 0}`;
   const cached = tableCache.get(key);
   if (cached) return cached;
 
-  const w = 60;
-  const h = type === '1v1' ? 44 : 76;
-  const pad = 8;
-  const { c, ctx } = makeCanvas(w + pad * 2, h + pad * 2 + 8);
-  const x = pad;
-  const y = pad;
-  const { outline, woodDark, woodMid, woodLight, woodHi, gold, goldDark, cream, creamDim, crimson } = PALETTE;
+  const artW = 30;
+  const artH = type === '1v1' ? 22 : 38;
+  const artPad = 4;
+  const {
+    outline, woodDark, woodMid, woodLight, woodHi, woodPale,
+    oliveDark, oliveMid, oliveLight, oliveHi,
+    slateDark, slateMid, slateLight,
+    crimsonDark, crimson, crimsonHi,
+    gold, goldLight, goldDark, cream, creamLight, creamDim,
+  } = PALETTE;
 
-  // Soft floor contact shadow
-  px(ctx, x - 1, y + 7, w + 4, h + 2, 'rgba(32, 18, 10, 0.34)');
-  px(ctx, x + 2, y + h + 8, w - 2, 2, 'rgba(32, 18, 10, 0.16)');
+  const c = makePixelSprite2x(artW + artPad * 2, artH + artPad * 2 + 4, (_ctx, px) => {
+    const x = artPad;
+    const y = artPad;
 
-  // Outer stepped oak outline
-  px(ctx, x, y - 2, w, h + 6, outline);
-  px(ctx, x - 2, y, w + 4, h + 2, outline);
+    // Layered espresso drop shadow
+    px(x + 1, y + 4, artW, artH - 1, 'rgba(45, 23, 13, 0.28)');
+    px(x + 2, y + artH + 2, artW - 2, 2, 'rgba(45, 23, 13, 0.16)');
 
-  // Turned legs & front apron
-  px(ctx, x + 2, y + h - 2, 7, 6, outline);
-  px(ctx, x + 3, y + h - 2, 5, 5, woodDark);
-  px(ctx, x + w - 9, y + h - 2, 7, 6, outline);
-  px(ctx, x + w - 8, y + h - 2, 5, 5, woodDark);
-  px(ctx, x, y + h - 7, w, 7, '#54331e');
-  px(ctx, x + 2, y + h - 5, w - 4, 2, '#3d2414');
-  px(ctx, x + 6, y + h - 4, 2, 2, gold);
-  px(ctx, x + w - 8, y + h - 4, 2, 2, gold);
+    // Turned dark oak legs with subtle highlight edge
+    for (const lx of [x + 1, x + artW - 5]) {
+      px(lx, y + artH - 2, 4, 4, outline);
+      px(lx + 1, y + artH - 2, 2, 3, woodDark);
+      px(lx + 1, y + artH - 2, 1, 2, woodMid);
+    }
 
-  // Beveled walnut rim
-  px(ctx, x, y, w, h - 6, '#7e5232');
-  px(ctx, x + 2, y, w - 4, 2, woodHi);
-  px(ctx, x, y + h - 9, w, 3, woodDark);
-  px(ctx, x + 2, y + 2, w - 4, h - 11, woodMid);
+    // Outer chamfered pixel silhouette
+    px(x + 2, y, artW - 4, artH, outline);
+    px(x, y + 2, artW, artH - 4, outline);
+    px(x + 1, y + 1, artW - 2, artH - 2, outline);
 
-  // Inlaid baize felt
-  const feltBase = inMatch ? '#7b2c27' : type === '1v1' ? '#365f3d' : '#2d4969';
-  const feltHi = inMatch ? '#933932' : type === '1v1' ? '#487a50' : '#3d628a';
-  const feltEdge = inMatch ? '#591e1a' : type === '1v1' ? '#26472c' : '#20354d';
+    // Front oak apron & mortise shadow + brass corner rivets
+    px(x + 1, y + artH - 5, artW - 2, 4, woodDark);
+    px(x + 2, y + artH - 4, artW - 4, 2, '#432616');
+    px(x + 4, y + artH - 3, 1, 1, goldDark);
+    px(x + artW - 5, y + artH - 3, 1, 1, goldDark);
 
-  px(ctx, x + 5, y + 5, w - 10, h - 16, goldDark);
-  px(ctx, x + 6, y + 6, w - 12, h - 18, feltBase);
-  px(ctx, x + 7, y + 7, w - 14, 2, feltHi);
-  px(ctx, x + 7, y + h - 14, w - 14, 2, feltEdge);
+    // Multi-tone beveled cedar/oak tabletop frame
+    px(x + 1, y + 1, artW - 2, artH - 6, woodMid);
+    px(x + 2, y + 1, artW - 4, 1, woodPale);
+    px(x + 2, y + 2, artW - 4, artH - 8, woodLight);
+    px(x + 3, y + 2, artW - 6, 1, woodHi);
+    px(x + 2, y + artH - 6, artW - 4, 1, woodDark);
+    // Subtle corner miter accents
+    px(x + 2, y + 2, 1, 1, woodPale);
+    px(x + artW - 3, y + 2, 1, 1, woodHi);
 
-  // Brass corner brackets
-  for (const [cx, cy] of [
-    [x + 1, y + 1],
-    [x + w - 5, y + 1],
-    [x + 1, y + h - 11],
-    [x + w - 5, y + h - 11],
-  ]) {
-    px(ctx, cx, cy, 4, 4, gold);
-    px(ctx, cx + 1, cy + 1, 2, 2, goldDark);
-  }
+    // Woven runner cloth (olive-moss for 1v1, slate-blue for 2v2, rich crimson during match)
+    const cloth = inMatch
+      ? { edge: crimsonDark, mid: crimson, hi: crimsonHi }
+      : type === '1v1'
+        ? { edge: oliveDark, mid: oliveMid, hi: oliveHi }
+        : { edge: slateDark, mid: slateMid, hi: slateLight };
 
-  // Open illustrated trivia books at each seat
-  const seatYs = type === '1v1' ? [y + Math.round((h - 6) / 2)] : [y + 13, y + h - 22];
-  for (const sy of seatYs) {
-    px(ctx, x + 7, sy - 4, 11, 8, outline);
-    px(ctx, x + 8, sy - 3, 4, 6, cream);
-    px(ctx, x + 13, sy - 3, 4, 6, cream);
-    px(ctx, x + 12, sy - 3, 1, 6, creamDim);
-    px(ctx, x + 9, sy - 1, 2, 1, woodMid);
-    px(ctx, x + 9, sy + 1, 2, 1, woodMid);
-    px(ctx, x + 14, sy - 1, 2, 1, woodMid);
-    px(ctx, x + 15, sy + 2, 1, 3, crimson);
+    px(x + 3, y + 3, artW - 6, artH - 10, cloth.edge);
+    px(x + 4, y + 4, artW - 8, artH - 12, cloth.mid);
+    px(x + 5, y + 4, artW - 10, 1, cloth.hi);
+    // Cream woven stitching & subtle center runner medallion
+    px(x + 4, y + 4, artW - 8, 1, creamDim);
+    px(x + 4, y + artH - 9, artW - 8, 1, creamDim);
+    px(x + 5, y + 5, 1, 1, gold);
+    px(x + artW - 6, y + 5, 1, 1, gold);
+    px(x + 5, y + artH - 10, 1, 1, gold);
+    px(x + artW - 6, y + artH - 10, 1, 1, gold);
 
-    px(ctx, x + w - 18, sy - 4, 11, 8, outline);
-    px(ctx, x + w - 17, sy - 3, 4, 6, cream);
-    px(ctx, x + w - 12, sy - 3, 4, 6, cream);
-    px(ctx, x + w - 13, sy - 3, 1, 6, creamDim);
-    px(ctx, x + w - 16, sy - 1, 2, 1, woodMid);
-    px(ctx, x + w - 11, sy - 1, 2, 1, woodMid);
-    px(ctx, x + w - 11, sy + 1, 2, 1, woodMid);
-  }
+    // Open illustrated trivia books & inkwells at each seat
+    const seatYs = type === '1v1' ? [y + Math.round((artH - 4) / 2)] : [y + 8, y + artH - 13];
+    for (const sy of seatYs) {
+      for (const [bx, isLeft] of [[x + 4, true], [x + artW - 10, false]]) {
+        px(bx, sy - 2, 6, 5, outline);
+        px(bx + 1, sy - 1, 2, 3, creamLight);
+        px(bx + 3, sy - 1, 2, 3, cream);
+        px(bx + 2, sy - 1, 1, 3, creamDim);
+        // Tiny ink line & crimson bookmark ribbon
+        px(bx + 1, sy, 1, 1, woodMid);
+        px(bx + 4, sy, 1, 1, woodMid);
+        px(bx + 3, sy + 2, 1, 1, crimson);
+        // Tiny brass inkwell & feather quill next to book
+        const qx = isLeft ? bx + 7 : bx - 2;
+        px(qx, sy - 2, 1, 1, creamLight);
+        px(qx, sy - 1, 1, 1, goldDark);
+      }
+    }
 
-  // Center brass candle stand
-  const midX = x + Math.round(w / 2);
-  const midY = y + Math.round((h - 6) / 2);
-  px(ctx, midX - 5, midY - 3, 10, 7, outline);
-  px(ctx, midX - 4, midY - 2, 8, 5, goldDark);
-  px(ctx, midX - 3, midY - 2, 6, 3, gold);
-  px(ctx, midX - 2, midY - 6, 4, 5, outline);
-  px(ctx, midX - 1, midY - 5, 2, 4, cream);
+    // Center ornate brass candelabrum
+    const mx = x + Math.round(artW / 2);
+    const my = y + Math.round((artH - 4) / 2);
+    px(mx - 3, my - 2, 6, 4, outline);
+    px(mx - 2, my - 1, 4, 2, goldDark);
+    px(mx - 1, my - 1, 2, 1, gold);
+    px(mx - 1, my - 3, 2, 3, outline);
+    px(mx, my - 2, 1, 2, creamLight);
+    px(mx, my - 3, 1, 1, goldLight);
+  });
 
-  tableCache.set(key, { canvas: c, pad });
+  tableCache.set(key, { canvas: c, pad: artPad * 2 });
   return tableCache.get(key);
 }
 
 /**
- * Handcrafted indoor & courtyard furniture props.
+ * Museum-grade Stardew & Library Pixel Art props at unified 2x scale.
  */
 export function getPropSprite(type, swayFrame = 0) {
   const key = type === 'plant' ? `${type}|${swayFrame}` : type;
   const cached = propCache.get(key);
   if (cached) return cached;
 
-  const { outline, woodDark, woodMid, woodLight, woodHi, crimson, crimsonHi, crimsonDark, gold, goldLight, cream, creamLight } = PALETTE;
+  const {
+    outline, woodDark, woodMid, woodLight, woodHi, woodPale,
+    oliveDark, oliveMid, oliveLight, oliveHi,
+    crimson, crimsonHi, crimsonDark,
+    gold, goldLight, goldDark,
+    cream, creamLight, creamDim,
+    sageDark, sage, sageHi,
+    stoneDark, stoneMid, stoneLight, stoneHi,
+    waterDeep, waterMid, waterLight, waterFoam,
+    blossomMid, blossomHi,
+  } = PALETTE;
 
   if (type === 'bookshelf') {
-    const w = 78;
-    const h = 42;
-    const { c, ctx } = makeCanvas(w, h);
-    px(ctx, 3, 37, w - 6, 4, 'rgba(32, 18, 10, 0.32)');
-    px(ctx, 1, 6, w - 2, 32, outline);
-    px(ctx, 2, 7, w - 4, 30, woodMid);
-    px(ctx, 2, 7, w - 4, 3, woodLight);
-    px(ctx, 3, 7, w - 6, 1, woodHi);
-    px(ctx, 3, 10, 3, 25, woodLight);
-    px(ctx, w - 6, 10, 3, 25, woodLight);
+    const artW = 40;
+    const artH = 26;
+    const c = makePixelSprite2x(artW, artH, (_ctx, px) => {
+      px(2, 23, artW - 4, 2, 'rgba(45, 23, 13, 0.28)');
+      // Rounded cabinet frame + crown cornice
+      px(2, 3, artW - 4, 21, outline);
+      px(1, 4, artW - 2, 19, outline);
+      px(2, 4, artW - 4, 18, woodMid);
+      px(2, 4, artW - 4, 2, woodLight);
+      px(3, 4, artW - 6, 1, woodPale);
+      px(3, 6, 1, 15, woodLight);
+      px(artW - 4, 6, 1, 15, woodLight);
 
-    px(ctx, 6, 12, w - 12, 10, '#331d11');
-    px(ctx, 6, 25, w - 12, 10, '#331d11');
-
-    const spines = ['#c94c44', '#e8923a', '#e3b82f', '#5d9b47', '#4a86c8', '#8e6bbf', '#38998f'];
-    for (let bx = 7, idx = 0; bx < w - 12; bx += 5, idx++) {
-      const h1 = 6 + ((idx * 3) % 4);
-      px(ctx, bx, 12 + (10 - h1), 4, h1, spines[idx % spines.length]);
-      px(ctx, bx, 12 + (10 - h1), 1, h1, 'rgba(255,255,255,0.22)');
-      px(ctx, bx + 1, 15, 2, 1, gold);
-
-      if (idx === 4) {
-        px(ctx, bx, 31, 9, 3, cream);
-        px(ctx, bx + 4, 31, 2, 3, crimson);
-        px(ctx, bx + 1, 27, 7, 3, cream);
-        px(ctx, bx + 4, 27, 2, 3, gold);
-        bx += 5;
-      } else {
-        const h2 = 6 + ((idx * 5 + 1) % 4);
-        px(ctx, bx, 25 + (10 - h2), 4, h2, spines[(idx + 3) % spines.length]);
-        px(ctx, bx + 1, 29, 2, 1, 'rgba(255,255,255,0.25)');
+      // Two deep shadowed book alcoves with upper cast shadow
+      for (const sy of [7, 13]) {
+        px(4, sy, artW - 8, 5, '#30190d');
+        px(4, sy, artW - 8, 1, '#241208');
       }
-    }
+      px(4, 12, artW - 8, 1, woodHi);
+      px(4, 18, artW - 8, 1, woodHi);
 
-    // Top shelf collectibles: stacked tomes, glowing candle, brass globe & trailing ivy
-    px(ctx, 8, 2, 15, 5, outline);
-    px(ctx, 9, 3, 13, 2, '#4a86c8');
-    px(ctx, 10, 5, 11, 2, '#c94c44');
+      const spines = ['#b84239', '#d98838', '#deb43c', '#5d9139', '#487ab5', '#8763ab', '#3f8a7c'];
+      // Upper shelf packed with varied books + face-out open books
+      for (let bx = 5, idx = 0; bx < artW - 6; bx += 2, idx++) {
+        if (idx === 4 || idx === 11) {
+          px(bx, 8, 4, 4, creamDim);
+          px(bx + 1, 8, 2, 3, creamLight);
+          px(bx + 2, 10, 1, 2, crimson);
+          bx += 2;
+        } else {
+          const h1 = 3 + ((idx * 3) % 2);
+          px(bx, 12 - h1, 2, h1, spines[idx % spines.length]);
+          px(bx, 12 - h1, 1, h1, 'rgba(255,248,220,0.24)');
+          if (idx % 3 === 0) px(bx, 10, 2, 1, gold);
+        }
+      }
+      // Second shelf with leaning book & varied spines
+      for (let bx = 5, idx = 0; bx < artW - 6; bx += 2, idx++) {
+        if (idx === 6) {
+          px(bx, 15, 4, 3, cream);
+          px(bx + 1, 15, 2, 2, creamLight);
+          px(bx + 2, 16, 1, 2, crimson);
+          bx += 2;
+        } else {
+          const h2 = 3 + ((idx * 5 + 1) % 2);
+          px(bx, 18 - h2, 2, h2, spines[(idx + 3) % spines.length]);
+          px(bx, 18 - h2, 1, 1, 'rgba(255,248,220,0.26)');
+        }
+      }
 
-    px(ctx, w - 22, 0, 11, 8, outline);
-    px(ctx, w - 21, 1, 9, 5, '#4a86c8');
-    px(ctx, w - 20, 2, 4, 3, '#6aa84f');
-    px(ctx, w - 18, 6, 3, 2, gold);
+      // Three cozy recessed oak drawers with brass knobs (Stardew reference!)
+      px(4, 19, artW - 8, 3, woodDark);
+      for (let dx = 5; dx <= artW - 14; dx += 11) {
+        px(dx, 19, 9, 3, woodMid);
+        px(dx + 1, 19, 7, 1, woodLight);
+        px(dx + 4, 20, 1, 1, gold);
+      }
 
-    // Trailing green ivy vine on right top corner
-    px(ctx, w - 10, 4, 6, 5, PALETTE.sageDark);
-    px(ctx, w - 9, 5, 4, 4, PALETTE.sage);
-    px(ctx, w - 8, 9, 3, 5, PALETTE.sageHi);
+      // Top shelf collectibles: stacked leather tomes, brass globe & glowing candle + trailing ivy
+      px(5, 1, 7, 3, outline);
+      px(6, 2, 5, 1, '#487ab5');
+      px(6, 3, 5, 1, crimson);
+      px(artW - 12, 0, 6, 4, outline);
+      px(artW - 11, 1, 4, 2, '#5c94cf');
+      px(artW - 10, 1, 2, 1, '#7fc258');
+      px(artW - 10, 3, 2, 1, gold);
+      px(19, 0, 2, 4, outline);
+      px(19, 2, 1, 2, creamLight);
+      px(19, 1, 1, 1, goldLight);
+      // Trailing ivy sprig on corner
+      px(artW - 6, 3, 3, 3, sageDark);
+      px(artW - 5, 4, 2, 3, sageHi);
+    });
+    propCache.set(key, { canvas: c, ox: artW, oy: 30 });
+    return propCache.get(key);
+  }
 
-    px(ctx, 37, 1, 4, 6, outline);
-    px(ctx, 38, 4, 2, 3, gold);
-    px(ctx, 38, 2, 2, 2, '#ffe994');
+  if (type === 'woodstove') {
+    // Cozy cast-iron hearth stove with chimney pipe & warm mantel (inspired by _hBN6J_2048af77.png row 4 col 6)
+    const artW = 18;
+    const artH = 24;
+    const c = makePixelSprite2x(artW, artH, (_ctx, px) => {
+      px(2, 20, 14, 3, 'rgba(45, 23, 13, 0.30)');
+      // Tall stovepipe rising behind mantel
+      px(7, 0, 4, 7, outline);
+      px(8, 0, 2, 7, '#434147');
+      px(8, 1, 1, 5, '#68656e');
+      // Stone hearth slab & cast-iron legs
+      px(1, 19, 16, 4, outline);
+      px(2, 20, 14, 2, stoneMid);
+      px(3, 20, 12, 1, stoneHi);
+      // Warm oak mantel shelf on top of stove
+      px(2, 6, 14, 3, outline);
+      px(3, 7, 12, 1, woodHi);
+      px(4, 7, 10, 1, woodPale);
+      // Cast-iron firebox housing
+      px(2, 9, 14, 11, outline);
+      px(3, 10, 12, 9, '#4c484e');
+      px(4, 10, 10, 1, '#736d75');
+      // Arched firebox opening (live crackling fire rendered dynamically on top!)
+      px(5, 12, 8, 7, '#1f100a');
+      px(6, 13, 6, 5, '#3b190d');
+      // Tiny brass latch & ash lip
+      px(4, 18, 10, 1, '#8c838e');
+      px(13, 14, 1, 2, gold);
+    });
+    propCache.set(key, { canvas: c, ox: artW, oy: 32 });
+    return propCache.get(key);
+  }
 
-    propCache.set(key, { canvas: c, ox: w / 2, oy: 26 });
+  if (type === 'globe') {
+    // Ornate antique library terrestrial globe on turned walnut tripod stand (images_1de83d17.jpg)
+    const artW = 14;
+    const artH = 20;
+    const c = makePixelSprite2x(artW, artH, (_ctx, px) => {
+      px(3, 17, 8, 2, 'rgba(45, 23, 13, 0.26)');
+      // Tripod oak legs + center finial
+      px(3, 14, 2, 4, outline);
+      px(9, 14, 2, 4, outline);
+      px(6, 11, 2, 7, outline);
+      px(4, 15, 1, 2, woodMid);
+      px(9, 15, 1, 2, woodMid);
+      px(6, 12, 2, 5, woodLight);
+      px(4, 13, 6, 2, outline);
+      px(5, 13, 4, 1, woodHi);
+      // Brass meridian cradle ring
+      px(2, 3, 10, 9, outline);
+      px(3, 2, 8, 10, outline);
+      px(3, 4, 8, 7, goldDark);
+      // Shaded cerulean ocean & emerald continents
+      px(4, 3, 6, 7, '#3f7fb5');
+      px(3, 4, 8, 5, '#4b92cc');
+      px(4, 4, 3, 2, '#73c0eb');
+      px(5, 5, 3, 2, sage);
+      px(7, 4, 2, 2, sageHi);
+      px(6, 7, 3, 2, sageDark);
+      px(4, 4, 1, 1, creamLight); // crisp ocean glint
+      // Top brass finial
+      px(6, 1, 2, 2, gold);
+    });
+    propCache.set(key, { canvas: c, ox: artW, oy: 28 });
+    return propCache.get(key);
+  }
+
+  if (type === 'armchair') {
+    // Plush olive-moss reading armchair facing EAST toward coffee table (_hBN6J_2048af77.png row 4 col 7)
+    const artW = 16;
+    const artH = 18;
+    const c = makePixelSprite2x(artW, artH, (_ctx, px) => {
+      px(2, 14, 12, 3, 'rgba(45, 23, 13, 0.28)');
+      // Wooden feet
+      px(3, 14, 2, 2, outline);
+      px(11, 14, 2, 2, outline);
+      // Scrolled armchair silhouette
+      px(2, 2, 12, 13, outline);
+      px(1, 4, 14, 10, outline);
+      // High cushioned backrest on west side (left)
+      px(2, 3, 5, 11, oliveDark);
+      px(3, 3, 3, 10, oliveMid);
+      px(3, 4, 2, 7, oliveHi);
+      // Plush seat cushion
+      px(6, 5, 7, 7, oliveMid);
+      px(7, 5, 5, 2, oliveHi);
+      px(7, 7, 5, 4, oliveLight);
+      // Rounded south & north armrests
+      px(5, 3, 8, 3, oliveMid);
+      px(6, 3, 6, 1, oliveHi);
+      px(5, 11, 8, 4, oliveDark);
+      px(6, 11, 6, 2, oliveMid);
+      // Accent cream pillow
+      px(6, 6, 3, 4, outline);
+      px(7, 7, 1, 2, creamLight);
+    });
+    propCache.set(key, { canvas: c, ox: artW, oy: 22 });
+    return propCache.get(key);
+  }
+
+  if (type === 'coatrack') {
+    // Standing turned cedar coat & scarf rack (_hBN6J_2048af77.png row 4 col 2)
+    const artW = 12;
+    const artH = 22;
+    const c = makePixelSprite2x(artW, artH, (_ctx, px) => {
+      px(3, 19, 6, 2, 'rgba(45, 23, 13, 0.25)');
+      // Crossed tripod feet
+      px(2, 18, 8, 2, outline);
+      px(5, 17, 2, 4, outline);
+      px(3, 18, 6, 1, woodLight);
+      // Central pole + hooks
+      px(5, 3, 2, 15, outline);
+      px(5, 4, 1, 13, woodHi);
+      px(3, 5, 6, 2, outline);
+      px(4, 5, 4, 1, woodPale);
+      // Cozy crimson scholar scarf & olive hat
+      px(3, 1, 5, 3, outline);
+      px(4, 2, 3, 1, oliveLight);
+      px(2, 6, 3, 7, outline);
+      px(3, 7, 1, 5, crimson);
+      px(7, 6, 3, 6, outline);
+      px(8, 7, 1, 4, crimsonHi);
+    });
+    propCache.set(key, { canvas: c, ox: artW, oy: 34 });
+    return propCache.get(key);
+  }
+
+  if (type === 'bookstack') {
+    // Stacked leatherbound tomes + parchment scroll + brass candle
+    const artW = 13;
+    const artH = 14;
+    const c = makePixelSprite2x(artW, artH, (_ctx, px) => {
+      px(2, 11, 9, 2, 'rgba(45, 23, 13, 0.26)');
+      // Bottom large olive folio
+      px(1, 7, 11, 5, outline);
+      px(2, 8, 9, 3, oliveMid);
+      px(3, 8, 7, 1, oliveHi);
+      px(2, 10, 9, 1, creamDim);
+      // Middle crimson tome
+      px(2, 4, 9, 4, outline);
+      px(3, 5, 7, 2, crimson);
+      px(4, 5, 5, 1, crimsonHi);
+      px(6, 5, 1, 2, gold);
+      // Top cream scroll & candle
+      px(3, 2, 6, 3, outline);
+      px(4, 3, 4, 1, creamLight);
+      px(8, 0, 2, 4, outline);
+      px(8, 2, 1, 2, cream);
+      px(8, 1, 1, 1, goldLight);
+    });
+    propCache.set(key, { canvas: c, ox: artW, oy: 18 });
     return propCache.get(key);
   }
 
   if (type === 'coffeeTable') {
-    const w = 50;
-    const h = 28;
-    const { c, ctx } = makeCanvas(w, h);
-    // Floor shadow
-    px(ctx, 4, 20, w - 8, 6, 'rgba(32, 18, 10, 0.30)');
-    // Oak frame
-    px(ctx, 2, 2, w - 4, 20, outline);
-    px(ctx, 1, 4, w - 2, 16, outline);
-    px(ctx, 3, 4, w - 6, 15, woodMid);
-    px(ctx, 4, 4, w - 8, 2, woodHi);
-    px(ctx, 4, 17, w - 8, 3, woodDark);
-    // Cream lace runner & tray
-    px(ctx, 16, 6, 18, 11, cream);
-    px(ctx, 17, 7, 16, 9, creamLight);
-    // Two cozy porcelain teacups & cookie plate
-    px(ctx, 8, 8, 6, 6, outline);
-    px(ctx, 9, 9, 4, 4, creamLight);
-    px(ctx, 10, 10, 2, 2, '#9e5c34');
-    px(ctx, 36, 8, 6, 6, outline);
-    px(ctx, 37, 9, 4, 4, creamLight);
-    px(ctx, 38, 10, 2, 2, '#9e5c34');
-    // Tiny open storybook on runner
-    px(ctx, 19, 8, 12, 7, outline);
-    px(ctx, 20, 9, 4, 5, creamLight);
-    px(ctx, 26, 9, 4, 5, creamLight);
-    px(ctx, 24, 9, 2, 5, PALETTE.creamDim);
-    // Legs
-    px(ctx, 5, 21, 5, 4, woodDark);
-    px(ctx, w - 10, 21, 5, 4, woodDark);
-
-    propCache.set(key, { canvas: c, ox: w / 2, oy: 14 });
+    const artW = 26;
+    const artH = 16;
+    const c = makePixelSprite2x(artW, artH, (_ctx, px) => {
+      px(2, 12, artW - 4, 3, 'rgba(45, 23, 13, 0.26)');
+      px(2, 13, 3, 2, woodDark);
+      px(artW - 5, 13, 3, 2, woodDark);
+      px(2, 1, artW - 4, 12, outline);
+      px(1, 2, artW - 2, 10, outline);
+      px(2, 2, artW - 4, 9, woodLight);
+      px(3, 2, artW - 6, 1, woodPale);
+      px(3, 3, artW - 6, 1, woodHi);
+      px(2, 11, artW - 4, 1, woodDark);
+      // Draped cream linen tablecloth
+      px(7, 3, 12, 8, creamDim);
+      px(8, 3, 10, 7, cream);
+      px(9, 4, 8, 5, creamLight);
+      px(9, 11, 8, 1, creamDim);
+      // Tiny open journal & steaming teacups
+      px(10, 5, 6, 4, outline);
+      px(11, 6, 2, 2, creamLight);
+      px(13, 6, 2, 2, cream);
+      px(13, 8, 1, 1, crimson);
+      px(4, 4, 3, 3, outline);
+      px(5, 5, 1, 1, '#8c4b27');
+      px(19, 5, 3, 3, outline);
+      px(20, 6, 1, 1, '#8c4b27');
+    });
+    propCache.set(key, { canvas: c, ox: artW, oy: 16 });
     return propCache.get(key);
   }
 
   if (type === 'sofa') {
-    const w = 110;
-    const h = 44;
-    const { c, ctx } = makeCanvas(w, h);
-    // Soft shadow
-    px(ctx, 2, 33, w - 4, 7, 'rgba(32, 18, 10, 0.32)');
-    // Silhouette
-    px(ctx, 2, 3, w - 4, 33, outline);
-    px(ctx, 1, 5, w - 2, 29, outline);
-    // Scrolled mahogany frame & armrests
-    px(ctx, 3, 5, w - 6, 29, woodMid);
-    px(ctx, 3, 5, 8, 27, woodLight);
-    px(ctx, 4, 6, 6, 2, woodHi);
-    px(ctx, w - 11, 5, 8, 27, woodLight);
-    px(ctx, w - 10, 6, 6, 2, woodHi);
-    px(ctx, 6, 34, 6, 4, woodDark);
-    px(ctx, w - 12, 34, 6, 4, woodDark);
-
-    // Cushions (north-facing plush velvet Chesterfield)
-    px(ctx, 11, 7, w - 22, 24, crimsonDark);
-    const cw = Math.floor((w - 26) / 2);
-    px(ctx, 12, 8, cw, 14, crimson);
-    px(ctx, 12, 8, cw, 3, crimsonHi);
-    px(ctx, 14 + cw, 8, cw, 14, crimson);
-    px(ctx, 14 + cw, 8, cw, 3, crimsonHi);
-
-    // Tufted lower backrest along south edge
-    px(ctx, 11, 22, w - 22, 9, crimsonDark);
-    px(ctx, 13, 23, w - 26, 5, crimson);
-    px(ctx, 13, 23, w - 26, 1, crimsonHi);
-    for (let tx = 21; tx < w - 21; tx += 14) {
-      px(ctx, tx, 25, 2, 2, outline);
-    }
-
-    // Gold & cream throw pillows
-    px(ctx, 14, 10, 12, 10, outline);
-    px(ctx, 15, 11, 10, 8, gold);
-    px(ctx, 16, 11, 8, 2, goldLight);
-    px(ctx, 19, 14, 2, 2, crimson);
-
-    px(ctx, w - 26, 11, 12, 9, outline);
-    px(ctx, w - 25, 12, 10, 7, cream);
-    px(ctx, w - 24, 12, 8, 2, creamLight);
-    px(ctx, w - 21, 15, 2, 2, gold);
-
-    propCache.set(key, { canvas: c, ox: w / 2, oy: 20 });
+    const artW = 54;
+    const artH = 24;
+    const c = makePixelSprite2x(artW, artH, (_ctx, px) => {
+      px(2, 20, artW - 4, 3, 'rgba(45, 23, 13, 0.28)');
+      px(4, 20, 3, 2, outline);
+      px(artW - 7, 20, 3, 2, outline);
+      px(2, 2, artW - 4, 18, outline);
+      px(1, 4, artW - 2, 15, outline);
+      // Wood plinth rail & sculpted arms
+      px(2, 4, artW - 4, 15, oliveDark);
+      px(2, 4, 5, 13, oliveMid);
+      px(3, 4, 3, 2, oliveHi);
+      px(artW - 7, 4, 5, 13, oliveMid);
+      px(artW - 6, 4, 3, 2, oliveHi);
+      // 5-shade lush seat cushions facing north
+      const cw = 19;
+      px(7, 3, cw, 10, oliveMid);
+      px(8, 3, cw - 2, 3, oliveHi);
+      px(8, 6, cw - 2, 6, oliveLight);
+      px(7 + cw + 2, 3, cw, 10, oliveMid);
+      px(8 + cw + 2, 3, cw - 2, 3, oliveHi);
+      px(8 + cw + 2, 6, cw - 2, 6, oliveLight);
+      px(7 + cw, 3, 2, 10, oliveDark);
+      // Tufted south backrest with piped welt highlight
+      px(7, 13, artW - 14, 6, oliveDark);
+      px(8, 13, artW - 16, 4, oliveMid);
+      px(9, 13, artW - 18, 1, oliveHi);
+      for (let tx = 13; tx < artW - 12; tx += 7) {
+        px(tx, 15, 1, 1, outline);
+      }
+      // Cream & crimson throw pillows
+      px(9, 5, 6, 5, outline);
+      px(10, 6, 4, 3, cream);
+      px(10, 6, 4, 1, creamLight);
+      px(artW - 15, 5, 6, 5, outline);
+      px(artW - 14, 6, 4, 3, crimson);
+      px(artW - 14, 6, 4, 1, crimsonHi);
+    });
+    propCache.set(key, { canvas: c, ox: artW, oy: 24 });
     return propCache.get(key);
   }
 
   if (type === 'lamp') {
-    const w = 22;
-    const h = 38;
-    const { c, ctx } = makeCanvas(w, h);
-    px(ctx, 5, 31, 12, 4, 'rgba(32, 18, 10, 0.30)');
-    px(ctx, 6, 28, 10, 5, outline);
-    px(ctx, 7, 29, 8, 3, PALETTE.goldDark);
-    px(ctx, 9, 12, 4, 17, outline);
-    px(ctx, 10, 13, 2, 15, gold);
-    // Warm pleated fabric shade
-    px(ctx, 3, 2, 16, 11, outline);
-    px(ctx, 4, 3, 14, 9, '#ffe394');
-    px(ctx, 6, 4, 10, 5, '#fff9df');
-    px(ctx, 4, 11, 14, 1, PALETTE.goldDark);
-    propCache.set(key, { canvas: c, ox: w / 2, oy: 29 });
+    const artW = 12;
+    const artH = 21;
+    const c = makePixelSprite2x(artW, artH, (_ctx, px) => {
+      px(2, 17, 8, 2, 'rgba(45, 23, 13, 0.25)');
+      px(3, 16, 6, 3, outline);
+      px(4, 17, 4, 1, goldDark);
+      px(5, 7, 2, 10, outline);
+      px(5, 7, 1, 10, gold);
+      // Pleated cream shade with soft sunlit pleat ribs
+      px(2, 1, 8, 6, outline);
+      px(1, 2, 10, 5, outline);
+      px(2, 2, 8, 4, cream);
+      px(3, 2, 5, 3, creamLight);
+      px(4, 3, 1, 3, creamDim);
+      px(7, 3, 1, 3, creamDim);
+      px(2, 6, 8, 1, goldDark);
+      px(3, 7, 1, 3, goldDark);
+    });
+    propCache.set(key, { canvas: c, ox: artW, oy: 33 });
     return propCache.get(key);
   }
 
   if (type === 'lantern') {
-    const w = 20;
-    const h = 38;
-    const { c, ctx } = makeCanvas(w, h);
-    px(ctx, 5, 32, 10, 4, 'rgba(24, 36, 18, 0.30)');
-    // Wrought-iron post
-    px(ctx, 6, 29, 8, 5, outline);
-    px(ctx, 7, 30, 6, 3, '#3c4047');
-    px(ctx, 8, 13, 4, 17, outline);
-    px(ctx, 9, 14, 2, 15, '#59606b');
-    // Lantern cap & glass
-    px(ctx, 4, 3, 12, 11, outline);
-    px(ctx, 6, 1, 8, 3, outline);
-    px(ctx, 7, 2, 6, 2, '#59606b');
-    px(ctx, 5, 5, 10, 8, '#ffd976');
-    px(ctx, 7, 6, 6, 5, '#fff9d8');
-    propCache.set(key, { canvas: c, ox: w / 2, oy: 30 });
+    const artW = 10;
+    const artH = 19;
+    const c = makePixelSprite2x(artW, artH, (_ctx, px) => {
+      px(2, 16, 6, 2, 'rgba(30, 48, 22, 0.26)');
+      px(3, 15, 4, 3, outline);
+      px(4, 16, 2, 1, '#4d5259');
+      px(4, 7, 2, 8, outline);
+      px(4, 7, 1, 8, '#5f6773');
+      px(2, 2, 6, 5, outline);
+      px(3, 1, 4, 1, outline);
+      px(3, 3, 4, 3, '#ffe182');
+      px(4, 3, 2, 2, '#fff9db');
+    });
+    propCache.set(key, { canvas: c, ox: artW, oy: 30 });
+    return propCache.get(key);
+  }
+
+  if (type === 'well') {
+    // Mossy stone & cedar-shingle Wishing Well for Courtyard Park
+    const artW = 20;
+    const artH = 24;
+    const c = makePixelSprite2x(artW, artH, (_ctx, px) => {
+      px(2, 20, 16, 3, 'rgba(26, 48, 18, 0.26)');
+      // Circular stone well rim & shaded masonry
+      px(2, 12, 16, 10, outline);
+      px(1, 14, 18, 7, outline);
+      px(2, 14, 16, 6, stoneMid);
+      px(3, 13, 14, 3, stoneHi);
+      px(4, 14, 12, 2, waterDeep);
+      px(5, 14, 8, 1, waterMid);
+      px(7, 14, 3, 1, waterLight);
+      // Individual stone courses & moss accent
+      px(3, 17, 4, 2, stoneDark);
+      px(9, 17, 5, 2, stoneLight);
+      px(14, 18, 3, 2, sage);
+      px(6, 19, 3, 2, sageDark);
+      // Oak roof posts & suspended bucket
+      px(3, 6, 2, 8, outline);
+      px(3, 7, 1, 6, woodLight);
+      px(15, 6, 2, 8, outline);
+      px(15, 7, 1, 6, woodLight);
+      px(9, 7, 2, 6, woodDark);
+      px(8, 11, 4, 3, outline);
+      px(9, 12, 2, 1, woodHi);
+      // Pitched cedar shingle canopy roof
+      px(3, 1, 14, 2, outline);
+      px(2, 2, 16, 3, outline);
+      px(1, 4, 18, 3, outline);
+      px(3, 2, 14, 2, '#9e4434');
+      px(2, 4, 16, 2, '#b85340');
+      px(4, 2, 12, 1, '#cf6b57');
+    });
+    propCache.set(key, { canvas: c, ox: artW, oy: 34 });
     return propCache.get(key);
   }
 
   if (type === 'parkBench') {
-    const w = 92;
-    const h = 36;
-    const { c, ctx } = makeCanvas(w, h);
-    px(ctx, 3, 28, w - 6, 5, 'rgba(24, 40, 18, 0.28)');
-    // Backrest along north edge (south-facing bench overlooking pond!)
-    px(ctx, 2, 2, w - 4, 12, outline);
-    px(ctx, 4, 4, w - 8, 4, woodLight);
-    px(ctx, 5, 4, w - 10, 1, woodHi);
-    px(ctx, 4, 9, w - 8, 4, woodMid);
-    // Wrought iron armrests & scroll legs
-    px(ctx, 2, 11, 6, 18, outline);
-    px(ctx, 3, 12, 4, 15, '#4c5259');
-    px(ctx, w - 8, 11, 6, 18, outline);
-    px(ctx, w - 7, 12, 4, 15, '#4c5259');
-    // Slatted seat planks
-    px(ctx, 7, 14, w - 14, 13, outline);
-    px(ctx, 8, 15, w - 16, 5, woodLight);
-    px(ctx, 9, 15, w - 18, 2, woodHi);
-    px(ctx, 8, 21, w - 16, 4, woodMid);
-    // Tiny fallen pink cherry blossom petals on bench corner
-    px(ctx, 16, 17, 2, 2, PALETTE.blossomHi);
-    px(ctx, 20, 22, 2, 1, PALETTE.blossomMid);
-
-    propCache.set(key, { canvas: c, ox: w / 2, oy: 19 });
+    const artW = 46;
+    const artH = 18;
+    const c = makePixelSprite2x(artW, artH, (_ctx, px) => {
+      px(2, 14, artW - 4, 3, 'rgba(28, 48, 20, 0.26)');
+      px(1, 1, artW - 2, 6, outline);
+      px(2, 2, artW - 4, 2, woodLight);
+      px(3, 2, artW - 6, 1, woodPale);
+      px(2, 5, artW - 4, 1, woodMid);
+      px(1, 6, 3, 9, outline);
+      px(2, 7, 1, 7, '#4e545c');
+      px(artW - 4, 6, 3, 9, outline);
+      px(artW - 3, 7, 1, 7, '#4e545c');
+      px(4, 7, artW - 8, 7, outline);
+      px(5, 8, artW - 10, 2, woodLight);
+      px(6, 8, artW - 12, 1, woodHi);
+      px(5, 11, artW - 10, 2, woodMid);
+      px(9, 9, 1, 1, blossomHi);
+      px(11, 11, 1, 1, blossomMid);
+    });
+    propCache.set(key, { canvas: c, ox: artW, oy: 19 });
     return propCache.get(key);
   }
 
   if (type === 'bench') {
-    const w = 90;
-    const h = 34;
-    const { c, ctx } = makeCanvas(w, h);
-    px(ctx, 2, 26, w - 4, 5, 'rgba(32, 18, 10, 0.30)');
-    px(ctx, 1, 2, w - 2, 26, outline);
-    px(ctx, 3, 4, w - 6, 22, woodMid);
-    px(ctx, 5, 5, w - 10, 7, woodLight);
-    px(ctx, 6, 5, w - 12, 2, woodHi);
-    px(ctx, 5, 13, w - 10, 6, woodLight);
-    px(ctx, 6, 13, w - 12, 2, woodHi);
-    // Woven emerald tapestry cushion
-    px(ctx, 26, 5, 38, 14, '#4c7042');
-    px(ctx, 28, 6, 34, 12, '#628a54');
-    px(ctx, 29, 7, 32, 1, gold);
-    px(ctx, 29, 16, 32, 1, gold);
-    // Open study book on left end
-    px(ctx, 10, 7, 11, 8, outline);
-    px(ctx, 11, 8, 4, 6, cream);
-    px(ctx, 16, 8, 4, 6, cream);
-    px(ctx, 5, 20, w - 10, 5, woodDark);
-    px(ctx, 6, 25, 6, 4, woodDark);
-    px(ctx, w - 12, 25, 6, 4, woodDark);
-
-    propCache.set(key, { canvas: c, ox: w / 2, oy: 16 });
+    const artW = 46;
+    const artH = 18;
+    const c = makePixelSprite2x(artW, artH, (_ctx, px) => {
+      px(2, 14, artW - 4, 3, 'rgba(45, 23, 13, 0.26)');
+      px(3, 14, 3, 2, outline);
+      px(artW - 6, 14, 3, 2, outline);
+      px(1, 1, artW - 2, 14, outline);
+      px(2, 2, artW - 4, 11, woodLight);
+      px(3, 2, artW - 6, 2, woodPale);
+      px(2, 12, artW - 4, 2, woodDark);
+      px(13, 3, 20, 8, oliveDark);
+      px(14, 3, 18, 7, oliveMid);
+      px(15, 4, 16, 1, oliveHi);
+      px(15, 9, 16, 1, creamDim);
+      px(5, 4, 6, 5, outline);
+      px(6, 5, 2, 3, creamLight);
+      px(8, 5, 2, 3, cream);
+    });
+    propCache.set(key, { canvas: c, ox: artW, oy: 18 });
     return propCache.get(key);
   }
 
-  // Potted indoor fern / plant with gentle 3-frame sway
-  const w = 28;
-  const h = 34;
-  const { c, ctx } = makeCanvas(w, h);
-  const { sage, sageHi, sageDark } = PALETTE;
-  const sw = swayFrame === 1 ? 1 : swayFrame === 2 ? -1 : 0;
+  if (type === 'signpost') {
+    const artW = 14;
+    const artH = 18;
+    const c = makePixelSprite2x(artW, artH, (_ctx, px) => {
+      px(4, 14, 6, 2, 'rgba(28, 48, 20, 0.25)');
+      px(6, 2, 2, 13, outline);
+      px(6, 3, 1, 11, woodMid);
+      px(2, 3, 10, 4, outline);
+      px(11, 4, 2, 2, outline);
+      px(3, 4, 9, 2, woodLight);
+      px(4, 4, 4, 1, cream);
+      px(1, 8, 9, 4, outline);
+      px(2, 9, 7, 2, woodMid);
+      px(4, 9, 4, 1, gold);
+      px(4, 13, 2, 2, sageDark);
+      px(5, 13, 1, 1, sageHi);
+      px(8, 13, 2, 2, sageDark);
+      px(9, 13, 1, 1, '#ffd857');
+    });
+    propCache.set(key, { canvas: c, ox: artW, oy: 28 });
+    return propCache.get(key);
+  }
 
-  px(ctx, 6, 27, 16, 4, 'rgba(32, 18, 10, 0.28)');
-  px(ctx, 7, 18, 14, 12, outline);
-  px(ctx, 8, 20, 12, 9, '#a64a35');
-  px(ctx, 9, 21, 4, 7, '#c76148');
-  px(ctx, 6, 17, 16, 4, outline);
-  px(ctx, 7, 18, 14, 2, '#d87055');
-  px(ctx, 8, 18, 12, 1, '#ee947c');
+  if (type === 'birdbath') {
+    const artW = 14;
+    const artH = 17;
+    const c = makePixelSprite2x(artW, artH, (_ctx, px) => {
+      px(3, 14, 8, 2, 'rgba(28, 48, 20, 0.25)');
+      px(4, 12, 6, 3, outline);
+      px(5, 13, 4, 1, stoneMid);
+      px(5, 7, 4, 6, outline);
+      px(6, 8, 2, 4, stoneLight);
+      px(2, 3, 10, 5, outline);
+      px(3, 4, 8, 3, stoneLight);
+      px(4, 4, 6, 2, waterMid);
+      px(5, 4, 3, 1, waterLight);
+      px(7, 4, 1, 1, waterFoam);
+      px(3, 1, 3, 2, outline);
+      px(4, 2, 1, 1, '#58a3db');
+    });
+    propCache.set(key, { canvas: c, ox: artW, oy: 25 });
+    return propCache.get(key);
+  }
 
-  px(ctx, 3 + sw, 6, 22, 12, outline);
-  px(ctx, 6 + sw, 2, 16, 14, outline);
-  px(ctx, 4 + sw, 7, 20, 9, sageDark);
-  px(ctx, 6 + sw, 4, 16, 11, sage);
-  px(ctx, 8 + sw, 3, 11, 6, sageHi);
-  px(ctx, 10 + sw, 3, 5, 3, '#b5e895');
+  if (type === 'flowerbed') {
+    const artW = 26;
+    const artH = 14;
+    const c = makePixelSprite2x(artW, artH, (_ctx, px) => {
+      px(1, 10, artW - 2, 3, 'rgba(28, 48, 20, 0.22)');
+      px(1, 4, artW - 2, 8, outline);
+      px(2, 5, artW - 4, 6, woodMid);
+      px(3, 5, artW - 6, 1, woodPale);
+      px(3, 9, artW - 6, 2, woodDark);
+      px(3, 6, artW - 6, 3, '#3b2213');
+      px(2, 2, artW - 4, 5, sageDark);
+      px(3, 2, artW - 6, 4, sage);
+      px(4, 2, artW - 8, 2, sageHi);
+      for (const [bx, by, col] of [
+        [4, 3, '#e35656'], [8, 4, '#ffd147'], [12, 2, '#b67be6'],
+        [16, 4, '#ff8cb3'], [20, 3, '#ffd147'], [22, 4, '#62b8f5'],
+      ]) {
+        px(bx, by, 2, 2, col);
+      }
+    });
+    propCache.set(key, { canvas: c, ox: artW, oy: 18 });
+    return propCache.get(key);
+  }
 
-  px(ctx, 7 + sw, 10, 2, 2, gold);
-  px(ctx, 18 + sw, 8, 2, 2, creamLight);
-  px(ctx, 13 + sw, 12, 2, 2, gold);
+  // Potted library rose & foliage ceramic urn (images_1de83d17.jpg & _hBN6J_2048af77.png)
+  const artW = 16;
+  const artH = 20;
+  const c = makePixelSprite2x(artW, artH, (_ctx, px) => {
+    const sw = swayFrame === 1 ? 1 : swayFrame === 2 ? -1 : 0;
+    px(4, 16, 8, 2, 'rgba(45, 23, 13, 0.25)');
+    px(4, 10, 8, 7, outline);
+    px(5, 11, 6, 5, cream);
+    px(5, 11, 2, 5, creamLight);
+    px(9, 11, 2, 5, creamDim);
+    px(3, 9, 10, 2, outline);
+    px(4, 9, 8, 1, creamLight);
+    px(2 + sw, 3, 12, 7, outline);
+    px(4 + sw, 1, 8, 8, outline);
+    px(3 + sw, 4, 10, 5, sageDark);
+    px(4 + sw, 2, 8, 6, sage);
+    px(5 + sw, 2, 4, 3, sageHi);
+    px(4 + sw, 3, 2, 2, crimson);
+    px(4 + sw, 3, 1, 1, crimsonHi);
+    px(9 + sw, 4, 2, 2, blossomMid);
+    px(9 + sw, 4, 1, 1, blossomHi);
+    px(7 + sw, 6, 2, 2, gold);
+    px(7 + sw, 6, 1, 1, goldLight);
+  });
 
-  propCache.set(key, { canvas: c, ox: w / 2, oy: 20 });
+  propCache.set(key, { canvas: c, ox: artW, oy: 24 });
   return propCache.get(key);
 }

@@ -7,6 +7,7 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
 
+app.use('/assets', express.static(path.join(__dirname, 'public', 'assets')));
 app.use('/assets', express.static(path.join(__dirname, 'assets')));
 app.use('/fonts', express.static(path.join(__dirname, 'fonts'), { maxAge: '1y', immutable: true }));
 app.use('/js', express.static(path.join(__dirname, 'js')));

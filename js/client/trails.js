@@ -73,21 +73,20 @@ export class GrassTrails {
       if (!this.active[i]) continue;
       const ratio = Math.max(0, this.life[i] / this.maxLife[i]);
       const alpha = Math.min(0.72, ratio * 1.15);
-      const tx = Math.round(this.x[i]);
-      const ty = Math.round(this.y[i]);
+      const tx = Math.round(this.x[i] / 2) * 2;
+      const ty = Math.round(this.y[i] / 2) * 2;
 
       ctx.globalAlpha = alpha;
-      // Soft splayed bent-grass tuft & light sunlit blade tips
       ctx.fillStyle = '#477c2d';
-      ctx.fillRect(tx - 1, ty, 3, 1);
+      ctx.fillRect(tx - 2, ty, 4, 2);
       ctx.fillStyle = '#8fd462';
       if (this.horiz[i]) {
-        ctx.fillRect(tx - 2, ty - 1, 2, 1);
-        ctx.fillRect(tx + 2, ty - 1, 1, 1);
+        ctx.fillRect(tx - 2, ty - 2, 2, 2);
+        ctx.fillRect(tx + 2, ty - 2, 2, 2);
       } else {
         const s = this.side[i] > 0 ? 1 : -1;
-        ctx.fillRect(tx + s * 2, ty - 1, 1, 2);
-        ctx.fillRect(tx - s * 2, ty, 2, 1);
+        ctx.fillRect(tx + s * 2, ty - 2, 2, 2);
+        ctx.fillRect(tx - s * 2, ty, 2, 2);
       }
     }
     ctx.globalAlpha = 1;

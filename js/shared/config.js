@@ -39,13 +39,20 @@ const DOOR = Object.freeze({
 });
 
 const PROPS = Object.freeze([
-  // Indoor Guild Hall furnishings & cozy reading lounge nook (x = 0..950)
+  // Indoor Guild Hall library furnishings & cozy reading lounge nook (x = 0..950)
+  Object.freeze({ id: 'p_book4', type: 'bookshelf', x: 96, y: 50, w: 72, h: 22 }),
   Object.freeze({ id: 'p_book1', type: 'bookshelf', x: 278, y: 50, w: 72, h: 22 }),
   Object.freeze({ id: 'p_book2', type: 'bookshelf', x: 706, y: 50, w: 72, h: 22 }),
+  Object.freeze({ id: 'p_book3', type: 'bookshelf', x: 862, y: 50, w: 72, h: 22 }),
+  Object.freeze({ id: 'p_globe', type: 'globe', x: 636, y: 244, w: 22, h: 18 }),
+  Object.freeze({ id: 'p_coatrack', type: 'coatrack', x: 916, y: 392, w: 18, h: 18 }),
+  Object.freeze({ id: 'p_armchair', type: 'armchair', x: 684, y: 458, w: 28, h: 24 }),
   Object.freeze({ id: 'p_coffee', type: 'coffeeTable', x: 760, y: 454, w: 46, h: 22 }),
+  Object.freeze({ id: 'p_stove', type: 'woodstove', x: 914, y: 468, w: 32, h: 24 }),
   Object.freeze({ id: 'p_sofa1', type: 'sofa', x: 760, y: 524, w: 106, h: 28 }),
   Object.freeze({ id: 'p_lamp1', type: 'lamp', x: 834, y: 518, w: 18, h: 18 }),
   Object.freeze({ id: 'p_bench1', type: 'bench', x: 160, y: 588, w: 86, h: 24 }),
+  Object.freeze({ id: 'p_stack1', type: 'bookstack', x: 238, y: 590, w: 22, h: 18 }),
   Object.freeze({ id: 'p_plant1', type: 'plant', x: 26, y: 56, w: 20, h: 20 }),
   Object.freeze({ id: 'p_plant2', type: 'plant', x: 924, y: 56, w: 20, h: 20 }),
   Object.freeze({ id: 'p_plant3', type: 'plant', x: 26, y: 612, w: 20, h: 20 }),
@@ -56,14 +63,24 @@ const PROPS = Object.freeze([
   Object.freeze({ id: 'p_pond', type: 'pond', x: 1468, y: 438, w: 144, h: 82 }),
   Object.freeze({ id: 'p_parkbench', type: 'parkBench', x: 1468, y: 274, w: 92, h: 24 }),
   Object.freeze({ id: 'p_lantern1', type: 'lantern', x: 1404, y: 272, w: 14, h: 14 }),
+  Object.freeze({ id: 'p_lantern3', type: 'lantern', x: 1532, y: 272, w: 14, h: 14 }),
   Object.freeze({ id: 'p_lantern2', type: 'lantern', x: 1068, y: 268, w: 14, h: 14 }),
+  Object.freeze({ id: 'p_signpost', type: 'signpost', x: 1326, y: 254, w: 14, h: 12 }),
+  Object.freeze({ id: 'p_birdbath', type: 'birdbath', x: 1656, y: 344, w: 20, h: 16 }),
+  Object.freeze({ id: 'p_well', type: 'well', x: 1296, y: 468, w: 34, h: 24 }),
+  Object.freeze({ id: 'p_flower1', type: 'flowerbed', x: 1098, y: 382, w: 46, h: 16 }),
+  Object.freeze({ id: 'p_flower2', type: 'flowerbed', x: 1608, y: 240, w: 46, h: 16 }),
+  Object.freeze({ id: 'p_flower3', type: 'flowerbed', x: 1334, y: 374, w: 46, h: 16 }),
   Object.freeze({ id: 'p_tree1', type: 'tree', variant: 'oak', x: 1188, y: 186, w: 24, h: 18 }),
   Object.freeze({ id: 'p_tree2', type: 'tree', variant: 'blossom', x: 1692, y: 194, w: 24, h: 18 }),
   Object.freeze({ id: 'p_tree3', type: 'tree', variant: 'oak', x: 1756, y: 492, w: 24, h: 18 }),
   Object.freeze({ id: 'p_tree4', type: 'tree', variant: 'birch', x: 1154, y: 534, w: 22, h: 16 }),
+  Object.freeze({ id: 'p_tree5', type: 'tree', variant: 'blossom', x: 1044, y: 498, w: 24, h: 18 }),
   Object.freeze({ id: 'p_bush1', type: 'bush', x: 1054, y: 194, w: 28, h: 16 }),
   Object.freeze({ id: 'p_bush2', type: 'bush', x: 1824, y: 332, w: 28, h: 16 }),
   Object.freeze({ id: 'p_bush3', type: 'bush', x: 1304, y: 576, w: 28, h: 16 }),
+  Object.freeze({ id: 'p_bush4', type: 'bush', x: 1624, y: 562, w: 28, h: 16 }),
+  Object.freeze({ id: 'p_bush5', type: 'bush', x: 1356, y: 160, w: 28, h: 16 }),
 ]);
 
 // Sittable lounge & park seating spots
@@ -110,6 +127,7 @@ export const Config = {
     table_2v2: 'assets/table_2v2.png',
     chair: 'assets/chair.png',
     player: 'assets/player.png',
+    character_base: 'assets/aistudio/character_base_16x16_f1a87789.png',
   }),
   NET: Object.freeze({ latencyMs: 40, tickHz: 20, snapshotEvery: 2, moveSendHz: 15 }),
   // Mutable on purpose so tests can shorten timers.

@@ -159,16 +159,30 @@ export class Lighting {
         ctx.drawImage(sconceStamp, lx - 48, 16 - 48);
       }
 
-      // 4. Cozy lounge floor lamp warm glow pool beside Chesterfield sofa
+      // 4. Cozy lounge floor lamp & crackling woodstove hearth firelight
       const loungeGlow = this._getGlow('rgba(255, 205, 108, 0.30)', 72);
       ctx.globalAlpha = reducedMotion ? 0.92 : 0.9 + 0.1 * Math.sin(t * 2.6);
       ctx.drawImage(loungeGlow, 834 - 72, 502 - 72);
+
+      const hearthGlow = this._getGlow('rgba(255, 146, 62, 0.34)', 88);
+      const hearthFlicker = reducedMotion ? 0.88 : 0.80 + 0.14 * Math.sin(t * 6.4) + 0.06 * Math.cos(t * 13.1);
+      ctx.globalAlpha = Math.max(0.66, Math.min(1, hearthFlicker));
+      ctx.drawImage(hearthGlow, 914 - 88, 468 - 88);
+
+      const stackCandleGlow = this._getGlow('rgba(255, 208, 104, 0.22)', 42);
+      ctx.globalAlpha = reducedMotion ? 0.85 : 0.82 + 0.12 * Math.sin(t * 4.8 + 1.1);
+      ctx.drawImage(stackCandleGlow, 240 - 42, 578 - 42);
     } else {
-      // Subtle warm glass highlights inside daytime wrought-iron park lanterns
-      const lanternGlow = this._getGlow('rgba(255, 232, 168, 0.14)', 22);
+      // Subtle warm glass highlights inside daytime wrought-iron park lanterns & cottage window
+      const lanternGlow = this._getGlow('rgba(255, 232, 168, 0.16)', 24);
       ctx.globalAlpha = reducedMotion ? 0.8 : 0.76 + 0.1 * Math.sin(t * 2.8);
-      ctx.drawImage(lanternGlow, 1068 - 22, 248 - 22);
-      ctx.drawImage(lanternGlow, 1404 - 22, 252 - 22);
+      ctx.drawImage(lanternGlow, 1068 - 24, 248 - 24);
+      ctx.drawImage(lanternGlow, 1404 - 24, 252 - 24);
+      ctx.drawImage(lanternGlow, 1532 - 24, 252 - 24);
+
+      const cottageWindowGlow = this._getGlow('rgba(255, 214, 128, 0.15)', 36);
+      ctx.globalAlpha = 0.82;
+      ctx.drawImage(cottageWindowGlow, 974 - 36, 174 - 36);
     }
 
     ctx.globalAlpha = 1;

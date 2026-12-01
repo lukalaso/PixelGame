@@ -3,7 +3,7 @@ import { Topics } from '../shared/questions.js';
 import { Assets } from './assets.js';
 import { PALETTE } from './palette.js';
 import { getCharacterSprite } from './characterSprites.js';
-import { getChairSprite, getTableSprite, getPropSprite, getFlameSprite } from './sprites.js';
+import { getChairSprite, getTableSprite, getPropSprite, getFlameSprite, getHearthFireSprite } from './sprites.js';
 import { drawPond, drawSwayingTree, drawSwayingBush } from './parkArt.js';
 import { buildHallCanvas, WINDOWS, SCONCES, CLOCK_POS } from './worldArt.js';
 import { Lighting } from './lighting.js';
@@ -34,6 +34,11 @@ export class Renderer {
     this._seatBelow = new Set();
     this._dust = this._createDust(34);
     this._petals = this._createPetals(16);
+    this._butterflies = [
+      { cx: 1106, cy: 368, rx: 22, ry: 12, speed: 1.15, phase: 0.4, wing: '#ffd857', accent: '#fff6cc' },
+      { cx: 1608, cy: 232, rx: 24, ry: 13, speed: 0.95, phase: 2.3, wing: '#8cd4ff', accent: '#e8f7ff' },
+      { cx: 1474, cy: 422, rx: 32, ry: 16, speed: 0.85, phase: 4.1, wing: '#ffb3c9', accent: '#ffeaf0' },
+    ];
     this.reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || false;
     this.scale = 1;
     this.offX = 0;
@@ -183,7 +188,10 @@ export class Renderer {
     if (!isOutside) {
       this._drawFloatingDust(ctx, now);
     } else {
+      this._drawChimneySmoke(ctx, now);
       this._drawParkPetals(ctx, now);
+      this._drawParkButterflies(ctx, now);
+      this._drawPondDragonflies(ctx, now);
     }
 
     ctx.restore();
@@ -208,11 +216,11 @@ export class Renderer {
     const yTop = 270;
     const yBot = 362;
     const dirX = isOutside ? 1 : -1;
-    const hingeX = isOutside ? hallW + 5 : hallW - 6;
+    const hingeX = isOutside ? hallW + 4 : hallW - 6;
 
-    // Dark recessed doorway passage revealed as the double doors swing open
+    // Dark recessed doorway passage revealed as the double oak doors swing open
     if (open > 0.02) {
-      ctx.fillStyle = '#1f120b';
+      ctx.fillStyle = '#211109';
       ctx.fillRect(isOutside ? hallW + 2 : hallW - 10, yTop, 10, yBot - yTop);
       ctx.fillStyle = `rgba(255, 214, 132, ${(open * 0.28).toFixed(3)})`;
       ctx.fillRect(isOutside ? hallW + 2 : hallW - 8, yTop + 4, 6, yBot - yTop - 8);
@@ -220,60 +228,101 @@ export class Renderer {
 
     if (open < 0.04) {
       // Closed double paneled oak cottage doors with glass upper panes & brass handles
-      const dx = hingeX - 2;
+      const dx = hingeX;
       const leaves = [
-        { y: yTop, h: 45, handleY: yTop + 37 },
-        { y: 317, h: 45, handleY: 320 },
+        { y: yTop, h: 44, handleY: yTop + 34 },
+        { y: 318, h: 44, handleY: 322 },
       ];
       for (const lf of leaves) {
-        ctx.fillStyle = '#2d1a10';
-        ctx.fillRect(dx - 1, lf.y, 7, lf.h);
-        ctx.fillStyle = '#7e502d';
-        ctx.fillRect(dx, lf.y + 1, 5, lf.h - 2);
-        ctx.fillStyle = '#a36b3e';
-        ctx.fillRect(dx + (isOutside ? 3 : 1), lf.y + 2, 1, lf.h - 4);
+        ctx.fillStyle = ink;
+        ctx.fillRect(dx - 2, lf.y, 8, lf.h);
+        ctx.fillStyle = '#8c5733';
+        ctx.fillRect(dx, lf.y + 2, 4, lf.h - 4);
+        ctx.fillStyle = '#be7d4c';
+        ctx.fillRect(dx + (isOutside ? 2 : 0), lf.y + 2, 2, lf.h - 4);
         // Sunlit glass transom pane + warm oak lower panel
         ctx.fillStyle = '#8ecae8';
-        ctx.fillRect(dx + 1, lf.y + 6, 3, 14);
+        ctx.fillRect(dx, lf.y + 6, 4, 14);
         ctx.fillStyle = '#d4f0fc';
-        ctx.fillRect(dx + 1, lf.y + 7, 1, 6);
-        ctx.fillStyle = '#5c361c';
-        ctx.fillRect(dx + 1, lf.y + 24, 3, 15);
+        ctx.fillRect(dx, lf.y + 8, 2, 6);
+        ctx.fillStyle = '#5b3922';
+        ctx.fillRect(dx, lf.y + 24, 4, 14);
         // Brass door handle
         ctx.fillStyle = gold;
-        ctx.fillRect(dx + (isOutside ? 3 : 0), lf.handleY, 2, 3);
+        ctx.fillRect(dx + (isOutside ? 2 : -2), lf.handleY, 4, 4);
       }
       if (picked) {
         const pulse = 0.55 + 0.35 * Math.sin(now * 0.005);
-        ctx.strokeStyle = `rgba(242, 193, 78, ${pulse.toFixed(2)})`;
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(dx - 2, yTop - 1, 9, yBot - yTop + 2);
+        ctx.strokeStyle = `rgba(232, 185, 72, ${pulse.toFixed(2)})`;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(dx - 3, yTop - 1, 10, yBot - yTop + 2);
       }
       return;
     }
 
-    // Swinging upper and lower oak leaves pivoting cleanly into the visible zone
-    const angle = Math.min(1, open) * 1.26;
-    const spanY = Math.round(Math.cos(angle) * 44);
-    const swingX = Math.round(Math.sin(angle) * 22) * dirX;
+    // Upright 2.5D crisp 2x pixel-art swinging oak double doors:
+    // Both leaves stay anchored to their jambs (yTop & yBot), stay upright (never inverting),
+    // and smoothly widen along X as they fold open to reveal the warm passage.
+    const t = Math.min(1, open);
+    const ease = t * t * (3 - 2 * t);
+    const angle = ease * 1.42;
+    const cols = Math.max(3, Math.round((6 + Math.sin(angle) * 22) / 2));
+    const bladeH = Math.max(18, Math.round((44 - ease * 26) / 2) * 2);
+    const tipSlant = Math.round((Math.sin(angle * 2) * 2) / 2) * 2;
+    const hingeStart = isOutside ? hallW + 4 : hallW - 4;
 
-    const drawLeaf = (hy, tipY) => {
-      ctx.beginPath();
-      ctx.moveTo(hingeX - 2, hy);
-      ctx.lineTo(hingeX + 3, hy);
-      ctx.lineTo(hingeX + swingX + 3, tipY);
-      ctx.lineTo(hingeX + swingX - 2, tipY);
-      ctx.closePath();
-      ctx.fillStyle = '#875530';
-      ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = '#2d1a10';
-      ctx.stroke();
-      ctx.fillStyle = gold;
-      ctx.fillRect(Math.round(hingeX + swingX - 1), Math.round(tipY - 1), 2, 2);
+    const drawLeaf = (anchorY, isTop) => {
+      for (let c = 0; c < cols; c++) {
+        const u = cols > 1 ? c / (cols - 1) : 0;
+        const cx = hingeStart + dirX * c * 2 - (dirX < 0 ? 2 : 0);
+        const shiftY = Math.round((u * tipSlant) / 2) * 2;
+        const cy = isTop ? anchorY + shiftY : anchorY - shiftY - bladeH;
+
+        const isEdgeCol = c === 0 || c === cols - 1;
+        if (isEdgeCol) {
+          ctx.fillStyle = ink;
+          ctx.fillRect(cx, cy, 2, bladeH);
+          continue;
+        }
+
+        // Oak leaf fill + crisp espresso top/bottom rails
+        ctx.fillStyle = ink;
+        ctx.fillRect(cx, cy, 2, 2);
+        ctx.fillRect(cx, cy + bladeH - 2, 2, 2);
+
+        ctx.fillStyle = '#8c5733';
+        ctx.fillRect(cx, cy + 2, 2, bladeH - 4);
+        ctx.fillStyle = '#be7d4c';
+        ctx.fillRect(cx, cy + 2, 2, 2);
+        ctx.fillStyle = '#6e4427';
+        ctx.fillRect(cx, cy + bladeH - 4, 2, 2);
+
+        // Centered sunlit glass upper window & lower oak panel
+        if (u >= 0.20 && u <= 0.78 && bladeH >= 18) {
+          const glassTop = cy + 4;
+          const glassH = Math.max(4, Math.round((bladeH * 0.28) / 2) * 2);
+          ctx.fillStyle = u <= 0.44 ? '#d4f0fc' : '#8ecae8';
+          ctx.fillRect(cx, glassTop, 2, glassH);
+
+          const panTop = glassTop + glassH + 2;
+          const panH = Math.max(2, cy + bladeH - 4 - panTop);
+          if (panH >= 2) {
+            ctx.fillStyle = '#5b3922';
+            ctx.fillRect(cx, panTop, 2, panH);
+          }
+        }
+
+        // Brass handle near latch end
+        if (c === cols - 2) {
+          const hy = cy + Math.round((bladeH * 0.52) / 2) * 2;
+          ctx.fillStyle = gold;
+          ctx.fillRect(cx, hy, 2, 2);
+        }
+      }
     };
-    drawLeaf(yTop, yTop + spanY);
-    drawLeaf(yBot, yBot - spanY);
+
+    drawLeaf(yTop, true);
+    drawLeaf(yBot, false);
   }
 
   _drawLiveWallClock(ctx, now) {
@@ -281,28 +330,27 @@ export class Renderer {
     const minAngle = (d.getMinutes() / 60) * Math.PI * 2 - Math.PI / 2;
     const hrAngle = (((d.getHours() % 12) + d.getMinutes() / 60) / 12) * Math.PI * 2 - Math.PI / 2;
 
+    const cx = CLOCK_POS.x;
+    const cy = CLOCK_POS.y - 1;
     ctx.fillStyle = ink;
-    ctx.fillRect(CLOCK_POS.x - 1, CLOCK_POS.y - 1, 2, 2);
+    ctx.fillRect(cx - 1, cy - 1, 2, 2);
 
-    const mx = Math.round(CLOCK_POS.x + Math.cos(minAngle) * 5);
-    const my = Math.round(CLOCK_POS.y + Math.sin(minAngle) * 5);
-    const hx = Math.round(CLOCK_POS.x + Math.cos(hrAngle) * 3.5);
-    const hy = Math.round(CLOCK_POS.y + Math.sin(hrAngle) * 3.5);
+    const mx = Math.round((cx + Math.cos(minAngle) * 4) / 2) * 2;
+    const my = Math.round((cy + Math.sin(minAngle) * 4) / 2) * 2;
+    const hx = Math.round((cx + Math.cos(hrAngle) * 2.5) / 2) * 2;
+    const hy = Math.round((cy + Math.sin(hrAngle) * 2.5) / 2) * 2;
 
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(CLOCK_POS.x, CLOCK_POS.y);
-    ctx.lineTo(mx, my);
-    ctx.moveTo(CLOCK_POS.x, CLOCK_POS.y);
-    ctx.lineTo(hx, hy);
-    ctx.stroke();
+    ctx.fillStyle = ink;
+    ctx.fillRect(Math.round((cx + mx) / 2) - 1, Math.round((cy + my) / 2) - 1, 2, 2);
+    ctx.fillRect(mx - 1, my - 1, 2, 2);
+    ctx.fillRect(hx - 1, hy - 1, 2, 2);
 
-    const swing = this.reducedMotion ? 0 : Math.round(Math.sin(now * 0.00314) * 3);
-    ctx.fillStyle = '#b88424';
-    ctx.fillRect(CLOCK_POS.x + Math.round(swing * 0.5), CLOCK_POS.y + 11, 1, 5);
+    // Swinging brass grandfather clock pendulum inside lower glass case
+    const swing = this.reducedMotion ? 0 : Math.round(Math.sin(now * 0.00314)) * 2;
+    ctx.fillStyle = '#b38024';
+    ctx.fillRect(cx + Math.round(swing * 0.5), cy + 10, 2, 6);
     ctx.fillStyle = gold;
-    ctx.fillRect(CLOCK_POS.x + swing - 1, CLOCK_POS.y + 15, 3, 3);
+    ctx.fillRect(cx + swing - 1, cy + 14, 2, 4);
   }
 
   _drawChairs(ctx, t, st, hint, now) {
@@ -390,6 +438,11 @@ export class Renderer {
     // Indoor potted plants & furnishings stay completely still (no indoor breeze)
     const { canvas: sprite, ox, oy } = getPropSprite(p.type, 0);
     ctx.drawImage(sprite, Math.round(p.x - ox), Math.round(p.y - oy));
+    if (p.type === 'woodstove') {
+      const fireFrame = this.reducedMotion ? 0 : Math.floor((now * 0.008) % 4);
+      const fire = getHearthFireSprite(fireFrame);
+      ctx.drawImage(fire, Math.round(p.x - 8), Math.round(p.y - 8));
+    }
   }
 
   _drawPlayer(ctx, p, isSelf, labelBelow, now) {
@@ -401,19 +454,18 @@ export class Renderer {
     const stepFrame = stepCycle === 1 ? 1 : stepCycle === 3 ? 2 : 0;
     const stepBob = walking && (stepCycle === 1 || stepCycle === 3) ? -1 : 0;
     const seed = p.name ? p.name.charCodeAt(0) : 0;
-    const idleFrame = !walking && !p.seated && !this.reducedMotion && Math.sin(now * 0.0024 + seed * 0.7) > 0.35 ? 1 : 0;
 
     if (isSelf) {
       const ringPulse = this.reducedMotion ? 0.5 : 0.42 + 0.14 * Math.sin(now * 0.003);
-      ctx.fillStyle = `rgba(242, 193, 78, ${ringPulse.toFixed(2)})`;
-      ctx.fillRect(x - 10, y + 6, 20, 5);
-      ctx.fillRect(x - 8, y + 5, 16, 7);
+      ctx.fillStyle = `rgba(232, 185, 72, ${ringPulse.toFixed(2)})`;
+      ctx.fillRect(x - 10, y + 6, 20, 4);
+      ctx.fillRect(x - 8, y + 4, 16, 8);
       ctx.fillStyle = 'rgba(255, 244, 192, 0.58)';
-      ctx.fillRect(x - 8, y + 7, 16, 3);
+      ctx.fillRect(x - 8, y + 6, 16, 4);
     }
-    ctx.fillStyle = 'rgba(28, 16, 10, 0.32)';
-    ctx.fillRect(x - 7, y + 7, 14, 3);
-    ctx.fillRect(x - 5, y + 6, 10, 5);
+    ctx.fillStyle = 'rgba(45, 23, 13, 0.28)';
+    ctx.fillRect(x - 8, y + 8, 16, 2);
+    ctx.fillRect(x - 6, y + 6, 12, 6);
 
     const spriteImg = Assets.get('player');
     if (spriteImg) {
@@ -430,15 +482,14 @@ export class Renderer {
         stepFrame,
         blinking,
         !!p.seated,
-        idleFrame,
       );
-      ctx.drawImage(sprite, x - 15, y - 27 + stepBob);
+      ctx.drawImage(sprite, x - 16, y - 22, sprite.width * 2, sprite.height * 2);
     }
 
     if (labelBelow) {
       this._queueLabel(p.name, x, y + 14, isSelf ? gold : null, p.color, 'top', isSelf ? 3 : 2);
     } else {
-      this._queueLabel(p.name, x, y - 28, isSelf ? gold : null, p.color, 'bottom', isSelf ? 3 : 2);
+      this._queueLabel(p.name, x, y - 24, isSelf ? gold : null, p.color, 'bottom', isSelf ? 3 : 2);
     }
   }
 
@@ -452,23 +503,23 @@ export class Renderer {
       pos = Config.TABLE_BY_ID[hint.tableId]?.seats[hint.seat];
     }
     if (!pos) return;
-    const bob = this.reducedMotion ? 0 : Math.round(Math.sin(now * 0.004) * 1.5);
-    const kx = Math.round(pos.x);
-    const ky = Math.round(pos.y - 26 + bob);
+    const bob = this.reducedMotion ? 0 : Math.round(Math.sin(now * 0.004)) * 2;
+    const kx = Math.round(pos.x / 2) * 2;
+    const ky = Math.round((pos.y - 26) / 2) * 2 + bob;
 
     ctx.fillStyle = ink;
     ctx.fillRect(kx - 8, ky - 8, 16, 16);
-    ctx.fillStyle = '#b88424';
-    ctx.fillRect(kx - 7, ky + 4, 14, 3);
+    ctx.fillStyle = '#b38024';
+    ctx.fillRect(kx - 6, ky + 4, 12, 2);
     ctx.fillStyle = gold;
-    ctx.fillRect(kx - 7, ky - 7, 14, 11);
+    ctx.fillRect(kx - 6, ky - 6, 12, 10);
     ctx.fillStyle = '#fff5cf';
     ctx.fillRect(kx - 6, ky - 6, 12, 2);
     ctx.fillStyle = ink;
-    ctx.fillRect(kx - 3, ky - 4, 2, 7);
-    ctx.fillRect(kx - 1, ky - 4, 4, 1);
-    ctx.fillRect(kx - 1, ky - 1, 3, 1);
-    ctx.fillRect(kx - 1, ky + 2, 4, 1);
+    ctx.fillRect(kx - 4, ky - 4, 2, 8);
+    ctx.fillRect(kx - 2, ky - 4, 4, 2);
+    ctx.fillRect(kx - 2, ky - 1, 4, 2);
+    ctx.fillRect(kx - 2, ky + 2, 4, 2);
   }
 
   _createDust(count) {
@@ -540,7 +591,7 @@ export class Renderer {
       ctx.fillStyle = inBeam
         ? `rgba(255, 249, 214, ${alpha.toFixed(3)})`
         : `rgba(252, 240, 206, ${alpha.toFixed(3)})`;
-      ctx.fillRect(mx, my, m.size, m.size);
+      ctx.fillRect(Math.round(mx / 2) * 2, Math.round(my / 2) * 2, 2, 2);
     }
   }
 
@@ -570,13 +621,80 @@ export class Renderer {
     for (let i = 0; i < this._petals.length; i++) {
       const p = this._petals[i];
       const pxX = Math.round(
-        ((((p.x - startX + t * p.vx + Math.sin(t * 1.3 + p.phase) * 9) % spanW) + spanW) % spanW) + startX,
-      );
+        (((((p.x - startX + t * p.vx + Math.sin(t * 1.3 + p.phase) * 9) % spanW) + spanW) % spanW) + startX) / 2,
+      ) * 2;
       const pyY = Math.round(
-        ((((p.y - 54 + t * p.vy + Math.cos(t * 1.7 + p.phase) * 5) % spanH) + spanH) % spanH) + 54,
-      );
+        (((((p.y - 54 + t * p.vy + Math.cos(t * 1.7 + p.phase) * 5) % spanH) + spanH) % spanH) + 54) / 2,
+      ) * 2;
       ctx.fillStyle = p.color;
       ctx.fillRect(pxX, pyY, 2, 2);
+    }
+  }
+
+  /** Tiny fluttering meadow butterflies hovering around flowers and pond. */
+  _drawParkButterflies(ctx, now) {
+    if (this.reducedMotion) return;
+    const t = now * 0.001;
+    for (let i = 0; i < this._butterflies.length; i++) {
+      const b = this._butterflies[i];
+      const a = t * b.speed + b.phase;
+      const bx = Math.round((b.cx + Math.cos(a) * b.rx + Math.sin(a * 2.1) * 5) / 2) * 2;
+      const by = Math.round((b.cy + Math.sin(a * 1.4) * b.ry + Math.cos(t * 4.5 + b.phase) * 2) / 2) * 2;
+      const open = Math.sin(t * 14 + b.phase) > -0.15;
+      if (open) {
+        ctx.fillStyle = b.wing;
+        ctx.fillRect(bx - 4, by - 2, 4, 2);
+        ctx.fillRect(bx + 2, by - 2, 4, 2);
+        ctx.fillStyle = b.accent;
+        ctx.fillRect(bx - 4, by - 2, 2, 2);
+        ctx.fillRect(bx + 4, by - 2, 2, 2);
+      } else {
+        ctx.fillStyle = b.wing;
+        ctx.fillRect(bx, by - 4, 2, 4);
+      }
+      ctx.fillStyle = ink;
+      ctx.fillRect(bx, by, 2, 2);
+    }
+  }
+
+  /** Cozy rising chimney smoke puffs above the Tudor library cottage flue. */
+  _drawChimneySmoke(ctx, now) {
+    if (this.reducedMotion) return;
+    const baseX = (Config.WORLD.hallWidth || 960) + 10;
+    const baseY = 2;
+    const t = now * 0.001;
+    for (let i = 0; i < 4; i++) {
+      const life = ((t * 0.34 + i * 0.25) % 1);
+      const sx = Math.round((baseX + Math.sin(t * 1.4 + i * 1.7) * 4 + life * 10) / 2) * 2;
+      const sy = Math.round((baseY - life * 20) / 2) * 2;
+      if (sy < -4) continue;
+      const alpha = (1 - life) * 0.55;
+      const sz = life > 0.45 ? 6 : 4;
+      ctx.fillStyle = `rgba(246, 240, 228, ${alpha.toFixed(3)})`;
+      ctx.fillRect(sx - sz / 2, Math.max(0, sy), sz, Math.max(2, sz - 2));
+    }
+  }
+
+  /** Shimmering 2px dragonflies skimming softly above the courtyard koi pond. */
+  _drawPondDragonflies(ctx, now) {
+    if (this.reducedMotion) return;
+    const t = now * 0.001;
+    const flies = [
+      { cx: 1456, cy: 432, rx: 28, ry: 12, speed: 1.55, phase: 0.7, body: '#3ca3b8' },
+      { cx: 1484, cy: 446, rx: 24, ry: 10, speed: -1.35, phase: 2.9, body: '#63bf54' },
+    ];
+    for (let i = 0; i < flies.length; i++) {
+      const f = flies[i];
+      const a = t * f.speed + f.phase;
+      const fx = Math.round((f.cx + Math.cos(a) * f.rx) / 2) * 2;
+      const fy = Math.round((f.cy + Math.sin(a * 1.8) * f.ry) / 2) * 2;
+      ctx.fillStyle = f.body;
+      ctx.fillRect(fx - 2, fy, 4, 2);
+      if (Math.floor(t * 18 + i) % 2 === 0) {
+        ctx.fillStyle = 'rgba(224, 248, 255, 0.82)';
+        ctx.fillRect(fx - 2, fy - 2, 2, 2);
+        ctx.fillRect(fx + 2, fy - 2, 2, 2);
+      }
     }
   }
 
@@ -659,11 +777,13 @@ export class Renderer {
       placed.push({ x: bx, y: by, w: boxW, h: boxH });
 
       if (L.plateAlpha > 0) {
-        ctx.fillStyle = 'rgba(18, 10, 5, 0.55)';
+        ctx.fillStyle = 'rgba(18, 10, 5, 0.62)';
         ctx.fillRect(bx + borderW, by + borderW, boxW, boxH);
         ctx.fillStyle = `rgba(34, 21, 13, ${L.plateAlpha})`;
         ctx.fillRect(bx, by, boxW, boxH);
-        ctx.strokeStyle = item.accent === gold ? 'rgba(242, 193, 78, 0.72)' : 'rgba(243, 230, 196, 0.28)';
+        ctx.fillStyle = item.accent === gold ? 'rgba(242, 193, 78, 0.24)' : 'rgba(255, 238, 198, 0.14)';
+        ctx.fillRect(bx + borderW, by + borderW, boxW - borderW * 2, borderW);
+        ctx.strokeStyle = item.accent === gold ? 'rgba(242, 193, 78, 0.78)' : 'rgba(243, 230, 196, 0.34)';
         ctx.lineWidth = borderW;
         ctx.strokeRect(bx + 0.5, by + 0.5, boxW - 1, boxH - 1);
       }

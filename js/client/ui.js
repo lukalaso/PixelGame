@@ -108,6 +108,11 @@ export class UI extends Emitter {
     });
   }
 
+  refreshPreviews() {
+    this._renderMiniPreviews();
+    this.lastPreviewKey = '';
+  }
+
   _setAuthMode(mode) {
     this.authMode = mode;
     document.querySelectorAll('#auth-tabs button').forEach((b) => {

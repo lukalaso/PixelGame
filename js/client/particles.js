@@ -116,8 +116,10 @@ export class ParticlePool {
       const ratio = Math.max(0, this.life[i] / this.maxLife[i]);
       ctx.globalAlpha = Math.min(1, ratio * 1.25);
       ctx.fillStyle = this.color[i];
-      const s = Math.max(1, Math.round(this.size[i] * (0.4 + 0.6 * ratio)));
-      ctx.fillRect(Math.round(this.x[i] - s / 2), Math.round(this.y[i] - s / 2), s, s);
+      const s = this.size[i] * (0.4 + 0.6 * ratio) > 2.2 ? 4 : 2;
+      const px = Math.round((this.x[i] - s / 2) / 2) * 2;
+      const py = Math.round((this.y[i] - s / 2) / 2) * 2;
+      ctx.fillRect(px, py, s, s);
     }
     ctx.globalAlpha = 1;
   }
