@@ -1,26 +1,48 @@
 const isTyping = (t) => t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
 const GAME_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+const MODIFIER_CODES = new Set(['MetaLeft', 'MetaRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight']);
 
 export class Input {
   constructor() {
     this.down = new Set();
     this.pressed = new Set();
 
-    const clearAll = () => {
+    this.clearAll = () => {
       this.down.clear();
       this.pressed.clear();
     };
 
     window.addEventListener('keydown', (e) => {
       if (isTyping(e.target)) return;
+      if (MODIFIER_CODES.has(e.code) || e.ctrlKey || e.metaKey || e.altKey) {
+        this.clearAll();
+        return;
+      }
       if (GAME_KEYS.has(e.code)) e.preventDefault();
       if (!e.repeat) this.pressed.add(e.code);
       this.down.add(e.code);
     });
-    window.addEventListener('keyup', (e) => this.down.delete(e.code));
-    window.addEventListener('blur', clearAll);
+    window.addEventListener('keyup', (e) => {
+      if (MODIFIER_CODES.has(e.code)) this.clearAll();
+      else this.down.delete(e.code);
+    });
+
+    // Block the native right-click menu over the game viewport (except text inputs)
+    // so an accidental right-click never steals keyup; if a menu still opens outside, clear keys.
+    window.addEventListener('contextmenu', (e) => {
+      if (e.target && !isTyping(e.target) && e.target.closest?.('#app')) {
+        e.preventDefault();
+        return;
+      }
+      this.clearAll();
+    });
+    window.addEventListener('blur', this.clearAll);
+    window.addEventListener('pagehide', this.clearAll);
+    document.addEventListener('focusin', (e) => {
+      if (isTyping(e.target)) this.clearAll();
+    });
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) clearAll();
+      if (document.hidden) this.clearAll();
     });
   }
 

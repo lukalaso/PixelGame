@@ -1,5 +1,6 @@
 import { Config } from '../shared/config.js';
 import { describeSettings } from '../shared/questions.js';
+import { Sfx } from './sfx.js';
 
 /** Glue: wires Net events -> World/UI, UI intents -> Net, and runs the frame loop. */
 export class Game {
@@ -65,7 +66,11 @@ export class Game {
 
     net.on('snapshot', (data) => world.applySnapshot(data));
     net.on('tables', (list) => {
+      const wasSeated = !!world.mySeat;
       world.applyTables(list);
+      const isSeated = !!world.mySeat;
+      if (!wasSeated && isSeated) Sfx.play('sit');
+      else if (wasSeated && !isSeated && !ui.isMatchOpen()) Sfx.play('stand');
       this._syncCreateDialog();
     });
     net.on('position', ({ x, y }) => world.setPosition(x, y));
@@ -81,6 +86,7 @@ export class Game {
     const { net, ui, world } = this;
     ui.on('login', (d) => net.send('login', d));
     ui.on('register', (d) => net.send('register', d));
+    ui.on('quickLogin', () => net.send('quickLogin'));
     ui.on('logout', () => net.send('logout'));
     ui.on('saveProfile', (d) => {
       this.savingProfile = true;
@@ -96,6 +102,13 @@ export class Game {
     });
     ui.on('answer', ({ choice }) => net.send('answer', { choice }));
     ui.on('forfeit', () => net.send('leaveSeat'));
+    ui.on('interact', () => this._interact());
+  }
+
+  _interact() {
+    if (this.ui.isBlocking() || !this.world.active) return;
+    if (this.world.mySeat) this.net.send('leaveSeat');
+    else if (this.hint) this.net.send('sit', { tableId: this.hint.tableId, seat: this.hint.seat });
   }
 
   /** The host of a not-yet-configured table must create the game; keep the dialog in step with the server. */
@@ -125,6 +138,7 @@ export class Game {
     }
 
     const blocked = ui.isBlocking();
+    if (blocked) input.clearAll();
     world.update(dt, blocked ? { x: 0, y: 0 } : input.axis());
 
     // Send position at a capped rate, only when it changed.
@@ -142,9 +156,7 @@ export class Game {
 
     if (blocked) return;
     const interact = input.consume('KeyE') || input.consume('Escape');
-    if (!interact) return;
-    if (world.mySeat) net.send('leaveSeat');
-    else if (this.hint) net.send('sit', { tableId: this.hint.tableId, seat: this.hint.seat });
+    if (interact) this._interact();
   }
 
   _promptText(st, inMatch) {

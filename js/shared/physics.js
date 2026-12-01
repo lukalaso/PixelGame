@@ -2,14 +2,15 @@ import { Config } from './config.js';
 import { Util } from './util.js';
 
 /**
- * Shared lobby physics & table collision helpers used by both
+ * Shared lobby physics & obstacle collision helpers used by both
  * client prediction (World) and authoritative server/bots (GameServer/BotController).
  */
 export const Physics = {
   clampToWorld(x, y, r = Config.PLAYER.radius) {
+    const m = Config.WORLD.wallMargin || 0;
     return {
-      x: Util.clamp(x, r, Config.WORLD.width - r),
-      y: Util.clamp(y, Config.WORLD.topWall + r, Config.WORLD.height - r),
+      x: Util.clamp(x, m + r, Config.WORLD.width - m - r),
+      y: Util.clamp(y, Config.WORLD.topWall + r, Config.WORLD.height - m - r),
     };
   },
 
@@ -20,30 +21,40 @@ export const Physics = {
         return t;
       }
     }
+    if (Config.PROPS) {
+      for (let i = 0; i < Config.PROPS.length; i++) {
+        const p = Config.PROPS[i];
+        if (Math.abs(x - p.x) < p.w / 2 + r && Math.abs(y - p.y) < p.h / 2 + r) {
+          return p;
+        }
+      }
+    }
     return null;
   },
 
-  /** Axis-separated sliding against world bounds and tables. */
+  /** Axis-separated sliding against room walls, tables, and furniture props. */
   moveWithCollision(x, y, dx, dy, r = Config.PLAYER.radius) {
+    const m = Config.WORLD.wallMargin || 0;
     let cx = x;
     let cy = y;
 
     if (dx !== 0) {
-      const nx = Util.clamp(cx + dx, r, Config.WORLD.width - r);
+      const nx = Util.clamp(cx + dx, m + r, Config.WORLD.width - m - r);
       if (!Physics.collidesWithTables(nx, cy, r)) cx = nx;
     }
     if (dy !== 0) {
-      const ny = Util.clamp(cy + dy, Config.WORLD.topWall + r, Config.WORLD.height - r);
+      const ny = Util.clamp(cy + dy, Config.WORLD.topWall + r, Config.WORLD.height - m - r);
       if (!Physics.collidesWithTables(cx, ny, r)) cy = ny;
     }
     return { x: cx, y: cy };
   },
 
   /**
-   * Simple steering for bots: tries direct movement, and if blocked by a table,
-   * slides along the unblocked axis toward the side of the table closest to the target.
+   * Simple steering for bots: tries direct movement, and if blocked by an obstacle,
+   * slides along the unblocked axis toward the side closest to the target.
    */
   steerToward(x, y, tx, ty, step, r = Config.PLAYER.radius) {
+    const m = Config.WORLD.wallMargin || 0;
     const dx = tx - x;
     const dy = ty - y;
     const d = Math.hypot(dx, dy);
@@ -62,9 +73,8 @@ export const Physics = {
       return { x: next.x, y: next.y, arrived: false, blocked: false };
     }
 
-    // Direct path is blocked head-on by a table; steer around its nearest edge.
-    const probeX = Util.clamp(x + vx, r, Config.WORLD.width - r);
-    const probeY = Util.clamp(y + vy, Config.WORLD.topWall + r, Config.WORLD.height - r);
+    const probeX = Util.clamp(x + vx, m + r, Config.WORLD.width - m - r);
+    const probeY = Util.clamp(y + vy, Config.WORLD.topWall + r, Config.WORLD.height - m - r);
     const hit = Physics.collidesWithTables(probeX, y, r) || Physics.collidesWithTables(x, probeY, r);
     if (!hit) return { x: next.x, y: next.y, arrived: false, blocked: true };
 

@@ -69,6 +69,7 @@ export class GameServer {
 
     if (!player) {
       if (msg.type === 'register' || msg.type === 'login') this._onAuth(client, msg.type, data);
+      else if (msg.type === 'quickLogin') this._onQuickLogin(client);
       return;
     }
 
@@ -119,7 +120,16 @@ export class GameServer {
   _onAuth(client, type, data) {
     const res = type === 'register' ? this.accounts.register(data) : this.accounts.login(data);
     if (!res.ok) return client.send({ type: 'authError', data: { message: res.error } });
-    const profile = res.profile;
+    this._loginPlayer(client, res.profile);
+  }
+
+  _onQuickLogin(client) {
+    const res = this.accounts.quickLogin();
+    if (!res.ok) return client.send({ type: 'authError', data: { message: res.error } });
+    this._loginPlayer(client, res.profile);
+  }
+
+  _loginPlayer(client, profile) {
     if (this.byUsername.has(profile.username)) {
       return client.send({ type: 'authError', data: { message: 'This account is already logged in.' } });
     }

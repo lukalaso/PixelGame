@@ -16,7 +16,7 @@ export class World {
   clear() {
     this.active = false;
     this.playerId = null;
-    this.me = { x: 0, y: 0, name: '', color: Config.COLORS[0], facing: 'down' };
+    this.me = { x: 0, y: 0, name: '', color: Config.COLORS[0], facing: 'down', walkPhase: 0 };
     this.remotes = new Map();
     this.tables = new Map(
       Config.TABLES.map((t) => [t.id, { seats: t.seats.map(() => null), inMatch: false, hostId: null, settings: null }])
@@ -51,13 +51,14 @@ export class World {
       seen.add(p.id);
       const r = this.remotes.get(p.id);
       if (!r) {
-        this.remotes.set(p.id, { ...p, tx: p.x, ty: p.y, facing: 'down' });
+        this.remotes.set(p.id, { ...p, tx: p.x, ty: p.y, facing: 'down', walkPhase: 0 });
       } else {
         const facing = directionFromDelta(p.x - r.tx, p.y - r.ty, r.facing);
         Object.assign(r, { name: p.name, color: p.color, seated: p.seated, tx: p.x, ty: p.y, facing });
         if (p.seated) {
           r.x = p.x;
           r.y = p.y;
+          r.walkPhase = 0;
         }
       }
     }
@@ -105,20 +106,28 @@ export class World {
       if (next.x !== prevX || next.y !== prevY) {
         this.me.x = next.x;
         this.me.y = next.y;
+        this.me.walkPhase += Math.hypot(next.x - prevX, next.y - prevY) * 0.14;
         this.moved = true;
+      } else {
+        this.me.walkPhase = 0;
       }
+    } else {
+      this.me.walkPhase = 0;
     }
 
     const k = 1 - Math.exp(-14 * dt); // frame-rate-independent smoothing
     for (const r of this.remotes.values()) {
       const dx = r.tx - r.x;
       const dy = r.ty - r.y;
-      if (Math.abs(dx) < 0.25 && Math.abs(dy) < 0.25) {
+      const dist = Math.hypot(dx, dy);
+      if (dist < 0.25) {
         r.x = r.tx;
         r.y = r.ty;
+        r.walkPhase = 0;
       } else {
         r.x += dx * k;
         r.y += dy * k;
+        if (!r.seated) r.walkPhase += dist * k * 0.14;
       }
     }
   }

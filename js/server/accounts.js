@@ -101,6 +101,29 @@ export class AccountStore {
     return ok(this.toProfile(user));
   }
 
+  quickLogin() {
+    const name = 'tester';
+    let user = this.data.users[name];
+    if (!user) {
+      const salt = uid('s');
+      user = {
+        username: name,
+        displayName: 'Tester',
+        color: COLORS[0],
+        salt,
+        passHash: hash(salt + 'tester123'),
+        xp: 0,
+        wins: 0,
+        losses: 0,
+        draws: 0,
+        createdAt: Date.now(),
+      };
+      this.data.users[name] = user;
+      this._save();
+    }
+    return ok(this.toProfile(user));
+  }
+
   updateProfile(username, { displayName, color }) {
     const user = this.data.users[username];
     if (!user) return fail('Unknown account');

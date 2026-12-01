@@ -22,25 +22,36 @@ const TABLES = Object.freeze(TABLE_DEFS.map((def) => Object.freeze({
   seats: Object.freeze(SEAT_OFFSETS[def.type].map((o) => Object.freeze({ x: def.x + o.x, y: def.y + o.y }))),
 })));
 
+const PROPS = Object.freeze([
+  Object.freeze({ id: 'p_book1', type: 'bookshelf', x: 76, y: 48, w: 68, h: 20 }),
+  Object.freeze({ id: 'p_book2', type: 'bookshelf', x: 836, y: 48, w: 72, h: 20 }),
+  Object.freeze({ id: 'p_sofa1', type: 'sofa', x: 800, y: 598, w: 96, h: 28 }),
+  Object.freeze({ id: 'p_bench1', type: 'bench', x: 160, y: 600, w: 80, h: 24 }),
+  Object.freeze({ id: 'p_plant1', type: 'plant', x: 24, y: 56, w: 20, h: 20 }),
+  Object.freeze({ id: 'p_plant2', type: 'plant', x: 936, y: 56, w: 20, h: 20 }),
+  Object.freeze({ id: 'p_plant3', type: 'plant', x: 24, y: 614, w: 20, h: 20 }),
+  Object.freeze({ id: 'p_plant4', type: 'plant', x: 936, y: 614, w: 20, h: 20 }),
+]);
+
 export const Config = {
   STORAGE_KEY: 'quizbattle.accounts.v1',
-  WORLD: Object.freeze({ width: 960, height: 640, topWall: 6 }),
+  WORLD: Object.freeze({ width: 960, height: 640, topWall: 42, wallMargin: 10 }),
   PLAYER: Object.freeze({ speed: 170, radius: 10 }),
   INTERACT_RANGE: 36,
   COLORS: Object.freeze(['#d9534f', '#e8923a', '#e3b82f', '#6aa84f', '#2fa59a', '#4a86c8', '#8e6bbf', '#d96a9a']),
   BOT_COUNT: 6,
+  PROPS,
   // Canvas text look (names, table labels).
   LOOK: Object.freeze({
-    // Press Start 2P is drawn on a true 8px grid, so it is razor sharp at 8, 16, 24...
-    fontFamily: '"Press Start 2P", monospace',
+    fontFamily: '"Pixelify Sans", system-ui, sans-serif',
     label: Object.freeze({
-      size: 8,
-      weight: 400,
-      spacing: 0,
-      padX: 4,
+      size: 13,
+      weight: 700,
+      spacing: 0.3,
+      padX: 6,
       padY: 3,
-      plateAlpha: 0.35,
-      textAlpha: 0.95,
+      plateAlpha: 0.84,
+      textAlpha: 1,
     }),
   }),
   // Optional sprites. Missing files fall back to flat shapes in Renderer.

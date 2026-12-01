@@ -8,6 +8,8 @@
   <meta property="og:title" content="Quiz Battle Lobby">
   <meta property="og:description" content="Pixel-art quiz battle lobby game where players walk around tables, customize profiles, and compete in 1v1 or 2v2 trivia matches.">
   <link rel="preload" href="fonts/PixelifySans-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/PixelifySans-700.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/PressStart2P.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -18,8 +20,9 @@
       <div id="hud-top">
         <span id="hud-name"></span>
         <span id="hud-level"></span>
-        <button id="btn-profile">Profile</button>
-        <button id="btn-logout">Log out</button>
+        <button id="btn-sfx" type="button" aria-label="Toggle sound">♪ On</button>
+        <button id="btn-profile" type="button">Profile</button>
+        <button id="btn-logout" type="button">Log out</button>
       </div>
       <div id="hud-bottom">
         <div id="hud-prompt" hidden></div>
@@ -31,6 +34,7 @@
     <section id="screen-auth" class="overlay">
       <div class="panel">
         <h1>Quiz Battle</h1>
+        <p class="auth-sub">Walk up to a table, challenge bots or rivals, and earn XP.</p>
         <div id="auth-tabs">
           <button type="button" data-mode="login">Log in</button>
           <button type="button" data-mode="register">Register</button>
@@ -40,7 +44,10 @@
           <label>Password <input id="auth-password" type="password" required></label>
           <label id="auth-display-row" hidden>Display name <input id="auth-display" maxlength="16"></label>
           <p id="auth-error" class="error"></p>
-          <button id="auth-submit" type="submit" class="primary">Log in</button>
+          <div class="auth-actions">
+            <button id="auth-submit" type="submit" class="primary">Log in</button>
+            <button id="btn-quick-login" type="button">Quick login (test)</button>
+          </div>
         </form>
       </div>
     </section>
@@ -49,6 +56,8 @@
       <div class="panel">
         <h2>Your profile</h2>
         <p id="profile-stats"></p>
+        <div class="xp-bar" aria-hidden="true"><div id="profile-xp-fill"></div></div>
+        <p id="profile-xp-next" class="hint"></p>
         <form id="profile-form" autocomplete="off">
           <label>Display name <input id="profile-display" maxlength="16" required></label>
           <div class="field-label">Colour</div>

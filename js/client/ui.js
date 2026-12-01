@@ -1,6 +1,7 @@
 import { Config } from '../shared/config.js';
 import { Emitter } from '../shared/util.js';
 import { Topics, poolFor, describeSettings } from '../shared/questions.js';
+import { Sfx } from './sfx.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -67,6 +68,10 @@ export class UI extends Emitter {
         displayName: $('auth-display').value,
       });
     });
+    $('btn-quick-login').addEventListener('click', () => {
+      this.setAuthError('');
+      this.emit('quickLogin');
+    });
     this._setAuthMode('login');
   }
 
@@ -98,15 +103,39 @@ export class UI extends Emitter {
   // ---- HUD & profile ----------------------------------------------------
 
   _bindHud() {
-    $('btn-logout').addEventListener('click', () => this.emit('logout'));
-    $('btn-profile').addEventListener('click', () => this.openProfile());
-    $('btn-settings').addEventListener('click', () => this.emit('editSettings'));
+    const syncSfx = () => {
+      $('btn-sfx').textContent = Sfx.muted ? '♪ Off' : '♪ On';
+    };
+    syncSfx();
+    $('btn-sfx').addEventListener('click', (e) => {
+      Sfx.toggleMute();
+      syncSfx();
+      e.currentTarget.blur();
+    });
+    $('btn-logout').addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      this.emit('logout');
+    });
+    $('btn-profile').addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      this.openProfile();
+    });
+    $('btn-settings').addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      this.emit('editSettings');
+    });
+    $('hud-prompt').addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      this.emit('interact');
+    });
   }
 
   setPrompt(text) {
     const node = $('hud-prompt');
     setText(node, text);
-    node.hidden = text === '';
+    const hasPrompt = text !== '';
+    node.hidden = !hasPrompt;
+    $('hud-help').hidden = hasPrompt;
   }
 
   setSettingsButton(visible) {
@@ -164,8 +193,25 @@ export class UI extends Emitter {
     this.profile = profile;
     $('hud-name').textContent = profile.displayName;
     $('hud-level').textContent = 'Lv ' + profile.level;
-    $('profile-stats').textContent =
-      `@${profile.username} · Level ${profile.level} · ${profile.xp} XP · Wins ${profile.wins} · Losses ${profile.losses} · Draws ${profile.draws}`;
+    const top = el('div', 'pstat-row');
+    top.append(
+      document.createTextNode(`@${profile.username} · Level ${profile.level} · `),
+      el('span', 'pstat pstat-xp', `${profile.xp} XP`),
+    );
+    const wlStack = el('div', 'pstat-stack');
+    wlStack.append(
+      el('span', 'pstat pstat-win', `Wins ${profile.wins}`),
+      el('span', 'pstat pstat-loss', `Losses ${profile.losses}`),
+    );
+    const record = el('div', 'pstat-record');
+    record.append(
+      wlStack,
+      el('span', 'pstat-draws', `· Draws ${profile.draws}`),
+    );
+    $('profile-stats').replaceChildren(top, record);
+    const progress = profile.xp % 100;
+    $('profile-xp-fill').style.width = `${progress}%`;
+    $('profile-xp-next').textContent = `${progress} / 100 XP to Level ${profile.level + 1}`;
   }
 
   openProfile() {
@@ -220,9 +266,13 @@ export class UI extends Emitter {
     $('btn-create-confirm').addEventListener('click', () => this._confirmCreate());
     $('btn-create-cancel').addEventListener('click', () => this._cancelCreate());
     document.addEventListener('keydown', (e) => {
-      if (e.code === 'Escape' && this.create.open) {
+      if (!this.create.open) return;
+      if (e.code === 'Escape') {
         e.stopPropagation(); // keep the lobby's own Escape handler from also standing us up
         this._cancelCreate();
+      } else if (e.code === 'Enter' && !$('btn-create-confirm').disabled) {
+        e.preventDefault();
+        this._confirmCreate();
       }
     });
   }
@@ -392,6 +442,8 @@ export class UI extends Emitter {
     $('match-round').textContent = `Question ${data.round} of ${data.total}`;
     $('match-question').textContent = data.question.text;
     $('match-status').textContent = 'Pick an answer (keys 1-4)';
+    $('timer-fill').classList.remove('urgent');
+    Sfx.play('question');
 
     const box = $('match-options');
     box.replaceChildren();
@@ -412,6 +464,7 @@ export class UI extends Emitter {
     for (const b of buttons) b.disabled = true;
     if (buttons[choice]) buttons[choice].classList.add('selected');
     $('match-status').textContent = 'Locked in. Waiting for the others…';
+    Sfx.play('lock');
     this.emit('answer', { choice });
   }
 
@@ -445,6 +498,9 @@ export class UI extends Emitter {
     if (mine && mine.choice !== null && !mine.correct && buttons[mine.choice]) {
       buttons[mine.choice].classList.add('wrong');
     }
+    $('timer-fill').classList.remove('urgent');
+    if (mine && mine.correct) Sfx.play('correct');
+    else Sfx.play('wrong');
     $('match-status').textContent = !mine || mine.choice === null
       ? 'Time is up. No answer from you.'
       : mine.correct
@@ -464,6 +520,7 @@ export class UI extends Emitter {
     $('end-title').dataset.outcome = mine.outcome;
     $('end-detail').textContent = this._endDetail(data, mine);
     $('end-xp').textContent = `+${mine.xp} XP`;
+    Sfx.play(mine.outcome === 'win' ? 'win' : mine.outcome === 'loss' ? 'loss' : 'click');
 
     const board = $('end-board');
     board.replaceChildren();
@@ -511,5 +568,6 @@ export class UI extends Emitter {
     }
     const secs = Math.ceil(left / 1000);
     setText($('timer-text'), m.phase === 'countdown' ? `Starting in ${secs}…` : secs + 's');
+    $('timer-fill').classList.toggle('urgent', m.phase === 'question' && secs <= 4);
   }
 }

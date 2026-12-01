@@ -4,7 +4,7 @@ import { Physics } from '../shared/physics.js';
 
 const { randInt } = Util;
 const NAMES = ['Pixel', 'Nova', 'Byte', 'Kiwi', 'Mochi', 'Echo', 'Sprout', 'Comet'];
-const WANDER = { x1: 600, x2: 920, y1: 60, y2: 580 };
+const WANDER = { x1: 600, x2: 905, y1: 72, y2: 560 };
 
 /**
  * Server-side bots: they wander the lobby, steer around tables, join configured
@@ -24,6 +24,7 @@ export class BotController {
       const bot = {
         player,
         target: null,
+        via: null,
         claim: null,
         idleUntil: now + randInt(500, 3000),
         wasSeated: false,
@@ -91,6 +92,7 @@ export class BotController {
     if (bot.wasSeated) {
       bot.wasSeated = false;
       bot.target = null;
+      bot.via = null;
       bot.claim = null;
       bot.stuckTicks = 0;
       bot.idleUntil = now + randInt(700, 1800);
@@ -103,8 +105,9 @@ export class BotController {
         return;
       }
 
+      const goal = bot.via || bot.target;
       const step = Config.PLAYER.speed * 0.7 * dt;
-      const res = Physics.steerToward(p.x, p.y, bot.target.x, bot.target.y, step, Config.PLAYER.radius);
+      const res = Physics.steerToward(p.x, p.y, goal.x, goal.y, step, Config.PLAYER.radius);
 
       if (res.x !== p.x || res.y !== p.y) {
         p.x = res.x;
@@ -114,13 +117,26 @@ export class BotController {
 
       if (res.arrived) {
         bot.stuckTicks = 0;
-        this._arrive(bot, now);
+        if (bot.via) {
+          bot.via = null;
+        } else {
+          this._arrive(bot, now);
+        }
         return;
       }
 
       if (res.blocked) {
         bot.stuckTicks++;
-        if (bot.stuckTicks > 10) {
+        // Nudge toward the middle corridor if stuck on a table/prop corner before giving up.
+        if (bot.stuckTicks === 10 || bot.stuckTicks === 20) {
+          const nudgeY = p.y < 320 ? -24 : 24;
+          const alt = Physics.moveWithCollision(p.x, p.y, 0, Math.sign(nudgeY) * step, Config.PLAYER.radius);
+          if (alt.y !== p.y) {
+            p.y = alt.y;
+            p.dirty = true;
+          }
+        }
+        if (bot.stuckTicks > 28) {
           this._giveUp(bot, now);
         }
       } else {
@@ -129,23 +145,31 @@ export class BotController {
       return;
     }
 
-    if (now < bot.idleUntil) return;
+    // Wake up quickly if a human opened a table and is waiting for players.
     const seat = this._findSeat();
     if (seat) {
+      const cfg = Config.TABLE_BY_ID[seat.tableId];
       bot.claim = seat;
       bot.target = { x: seat.x, y: seat.y };
+      bot.via = (p.x - cfg.x) * (seat.x - cfg.x) < 0
+        ? { x: cfg.x, y: p.y <= cfg.y ? cfg.y - cfg.h / 2 - 22 : cfg.y + cfg.h / 2 + 22 }
+        : null;
       bot.stuckTicks = 0;
-    } else {
-      bot.target = { x: randInt(WANDER.x1, WANDER.x2), y: randInt(WANDER.y1, WANDER.y2) };
-      bot.stuckTicks = 0;
+      return;
     }
+
+    if (now < bot.idleUntil) return;
+    bot.target = { x: randInt(WANDER.x1, WANDER.x2), y: randInt(WANDER.y1, WANDER.y2) };
+    bot.via = null;
+    bot.stuckTicks = 0;
   }
 
   _arrive(bot, now) {
     const claim = bot.claim;
     bot.claim = null;
     bot.target = null;
-    bot.idleUntil = now + randInt(1500, 4000);
+    bot.via = null;
+    bot.idleUntil = now + randInt(1200, 3200);
     if (claim && this.server.seatPlayer(bot.player, claim.tableId, claim.seat) !== null) {
       this._giveUp(bot, now);
     }
@@ -153,8 +177,9 @@ export class BotController {
 
   _giveUp(bot, now) {
     bot.claim = null;
+    bot.via = null;
     bot.stuckTicks = 0;
-    bot.idleUntil = now;
+    bot.idleUntil = now + 250;
     bot.target = { x: randInt(WANDER.x1, WANDER.x2), y: randInt(WANDER.y1, WANDER.y2) };
   }
 
