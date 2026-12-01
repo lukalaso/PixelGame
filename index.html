@@ -18,10 +18,13 @@
 
     <div id="hud" hidden>
       <div id="hud-left">
-        <span id="hud-swatch" aria-hidden="true"></span>
-        <span id="hud-name"></span>
-        <span class="hud-sep" aria-hidden="true">·</span>
-        <span id="hud-level"></span>
+        <div class="hud-left-row">
+          <span id="hud-swatch" aria-hidden="true"></span>
+          <span id="hud-name"></span>
+          <span class="hud-sep" aria-hidden="true">·</span>
+          <span id="hud-level"></span>
+        </div>
+        <div class="hud-xp-track" aria-hidden="true"><div id="hud-xp-fill"></div></div>
       </div>
 
       <div id="hud-top">
@@ -56,7 +59,6 @@
           </svg>
           <div>
             <h1>Quiz Battle</h1>
-            <p class="auth-sub">Pull up a chair, challenge rivals &amp; earn XP.</p>
           </div>
         </div>
         <div id="auth-tabs" role="tablist" aria-label="Account mode">
@@ -67,6 +69,17 @@
           <label>Username <input id="auth-username" maxlength="16" required></label>
           <label>Password <input id="auth-password" type="password" required></label>
           <label id="auth-display-row" hidden>Display name <input id="auth-display" maxlength="16"></label>
+          <div class="field-label">Character</div>
+          <div id="auth-avatars" class="avatar-picker" role="group" aria-label="Character variation">
+            <button type="button" class="avatar-choice" data-avatar="boy" aria-pressed="true">
+              <canvas class="avatar-mini" data-preview="boy" width="64" height="80" aria-hidden="true"></canvas>
+              <span>Boy</span>
+            </button>
+            <button type="button" class="avatar-choice" data-avatar="girl" aria-pressed="false">
+              <canvas class="avatar-mini" data-preview="girl" width="64" height="80" aria-hidden="true"></canvas>
+              <span>Girl</span>
+            </button>
+          </div>
           <p id="auth-error" class="error" role="alert"></p>
           <div class="auth-actions">
             <button id="auth-submit" type="submit" class="primary">Log in</button>
@@ -80,11 +93,29 @@
     <section id="screen-profile" class="overlay" hidden>
       <div class="panel">
         <h2>Your profile</h2>
-        <div id="profile-stats"></div>
-        <div class="xp-bar" aria-hidden="true"><div id="profile-xp-fill"></div></div>
-        <p id="profile-xp-next" class="hint"></p>
+        <div class="profile-hero">
+          <div class="profile-preview-frame">
+            <canvas id="profile-preview" width="84" height="114" aria-label="Character preview"></canvas>
+          </div>
+          <div class="profile-hero-info">
+            <div id="profile-stats"></div>
+            <div class="xp-bar" aria-hidden="true"><div id="profile-xp-fill"></div></div>
+            <p id="profile-xp-next" class="hint"></p>
+          </div>
+        </div>
         <form id="profile-form" autocomplete="off">
           <label>Display name <input id="profile-display" maxlength="16" required></label>
+          <div class="field-label">Character style</div>
+          <div id="profile-avatars" class="avatar-picker" role="group" aria-label="Character style">
+            <button type="button" class="avatar-choice" data-avatar="boy" aria-pressed="true">
+              <canvas class="avatar-mini" data-preview="boy" width="64" height="80" aria-hidden="true"></canvas>
+              <span>Boy</span>
+            </button>
+            <button type="button" class="avatar-choice" data-avatar="girl" aria-pressed="false">
+              <canvas class="avatar-mini" data-preview="girl" width="64" height="80" aria-hidden="true"></canvas>
+              <span>Girl</span>
+            </button>
+          </div>
           <div class="field-label">Character colour</div>
           <div id="profile-colors"></div>
           <p id="profile-error" class="error" role="alert"></p>

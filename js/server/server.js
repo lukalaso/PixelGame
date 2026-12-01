@@ -71,7 +71,7 @@ export class GameServer {
 
     if (!player) {
       if (msg.type === 'register' || msg.type === 'login') this._onAuth(client, msg.type, data);
-      else if (msg.type === 'quickLogin') this._onQuickLogin(client);
+      else if (msg.type === 'quickLogin') this._onQuickLogin(client, data);
       return;
     }
 
@@ -82,6 +82,13 @@ export class GameServer {
         if (error) this._error(player, error);
         return;
       }
+      case 'sitLounge': {
+        const error = this.seatLounge(player, data.loungeId);
+        if (error) this._error(player, error);
+        return;
+      }
+      case 'leaveLounge': return this.leaveLounge(player);
+      case 'useDoor': return this._onUseDoor(player, data);
       case 'configureTable': return this._onConfigure(player, data);
       case 'leaveSeat': return this._leaveSeat(player);
       case 'answer': {
@@ -98,25 +105,27 @@ export class GameServer {
   // ---- bots ----------------------------------------------------------
 
   _findSafeSpot(x1, x2, y1, y2) {
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 24; i++) {
       const pt = Physics.clampToWorld(Util.randInt(x1, x2), Util.randInt(y1, y2), Config.PLAYER.radius);
       if (!Physics.collidesWithTables(pt.x, pt.y, Config.PLAYER.radius)) return pt;
     }
-    return { x: 760, y: 320 };
+    return { x: 760, y: 316 };
   }
 
-  addBot(name, color) {
-    const pos = this._findSafeSpot(620, 910, 80, 540);
+  addBot(name, color, avatar = Config.AVATARS[0]) {
+    const pos = this._findSafeSpot(610, 890, 90, 410);
     const player = {
       id: 'bot:' + ++this.botSeq,
       username: null,
       clientId: null,
       displayName: name,
       color,
+      avatar,
       x: pos.x,
       y: pos.y,
       tableId: null,
       seat: null,
+      loungeId: null,
       matchId: null,
       isBot: true,
       lastMoveAt: 0,
@@ -134,8 +143,8 @@ export class GameServer {
     this._loginPlayer(client, res.profile);
   }
 
-  _onQuickLogin(client) {
-    const res = this.accounts.quickLogin();
+  _onQuickLogin(client, data) {
+    const res = this.accounts.quickLogin(data);
     if (!res.ok) return client.send({ type: 'authError', data: { message: res.error } });
     this._loginPlayer(client, res.profile);
   }
@@ -145,17 +154,19 @@ export class GameServer {
       return client.send({ type: 'authError', data: { message: 'This account is already logged in.' } });
     }
 
-    const spawn = this._findSafeSpot(760, 860, 260, 380);
+    const spawn = this._findSafeSpot(720, 830, 265, 355);
     const player = {
       id: 'u:' + profile.username,
       username: profile.username,
       clientId: client.id,
       displayName: profile.displayName,
       color: profile.color,
+      avatar: profile.avatar,
       x: spawn.x,
       y: spawn.y,
       tableId: null,
       seat: null,
+      loungeId: null,
       matchId: null,
       isBot: false,
       lastMoveAt: Date.now(),
@@ -181,12 +192,14 @@ export class GameServer {
     if (!res.ok) return this._error(player, res.error);
     player.displayName = res.profile.displayName;
     player.color = res.profile.color;
+    player.avatar = res.profile.avatar;
     player.dirty = true;
     this._send(player, { type: 'profileUpdated', data: { profile: res.profile } });
   }
 
   _removePlayer(player) {
     this._leaveSeat(player); // may end a running match
+    player.loungeId = null;
     this.players.delete(player.id);
     this.removedIds.push(player.id);
     if (player.username) this.byUsername.delete(player.username);
@@ -196,7 +209,7 @@ export class GameServer {
 
   /** Movement is client-driven but speed- and collision-checked authoritatively. */
   _onMove(player, { x, y }) {
-    if (player.tableId !== null || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    if (player.tableId !== null || player.loungeId !== null || !Number.isFinite(x) || !Number.isFinite(y)) return;
     const now = Date.now();
     const dt = Math.min((now - player.lastMoveAt) / 1000, 1);
     player.lastMoveAt = now;
@@ -237,10 +250,69 @@ export class GameServer {
     this._send(player, { type: 'position', data: { x, y } });
   }
 
+  _onUseDoor(player, { to }) {
+    if (player.tableId !== null || player.loungeId !== null) return;
+    const hall = Config.WORLD.hallWidth || 960;
+    const D = Config.DOOR;
+    const goingOut = to === 'outside';
+    const goingIn = to === 'inside';
+    if (!goingOut && !goingIn) return;
+    if (goingOut && player.x >= hall) return;
+    if (goingIn && player.x < hall) return;
+
+    const srcX = goingOut ? D.inX : D.outX;
+    const srcY = goingOut ? D.inY : D.outY;
+    if (Util.dist(player.x, player.y, srcX, srcY) > D.range * 1.8) {
+      return this._error(player, 'Move closer to the door.');
+    }
+
+    player.x = goingOut ? D.outX : D.inX;
+    player.y = goingOut ? D.outY : D.inY;
+    player.lastMoveAt = Date.now();
+    player.dirty = true;
+    this._send(player, { type: 'position', data: { x: player.x, y: player.y } });
+    this._broadcast({ type: 'doorUsed', data: { playerId: player.id, to: goingOut ? 'outside' : 'inside' } });
+  }
+
+  // ---- lounge seating (sofa & benches) -------------------------------
+
+  seatLounge(player, loungeId) {
+    const seat = Config.LOUNGE_SEAT_BY_ID[loungeId];
+    if (!seat || player.tableId !== null || player.loungeId !== null) return 'You cannot sit there.';
+    for (const other of this.players.values()) {
+      if (other.loungeId === loungeId) return 'That spot is taken.';
+    }
+    if (Util.dist(player.x, player.y, seat.standX, seat.standY) > Config.INTERACT_RANGE * 1.8 &&
+        Util.dist(player.x, player.y, seat.x, seat.y) > Config.INTERACT_RANGE * 1.8) {
+      return 'Move closer to sit.';
+    }
+    player.loungeId = loungeId;
+    this._setPosition(player, seat.x, seat.y);
+    this._send(player, { type: 'lounge', data: { loungeId } });
+    return null;
+  }
+
+  leaveLounge(player) {
+    if (!player.loungeId) return;
+    const seat = Config.LOUNGE_SEAT_BY_ID[player.loungeId];
+    player.loungeId = null;
+    player.lastMoveAt = Date.now();
+    this._send(player, { type: 'lounge', data: { loungeId: null } });
+    if (seat) {
+      const stand = Physics.clampToWorld(seat.standX, seat.standY, Config.PLAYER.radius);
+      if (!Physics.collidesWithTables(stand.x, stand.y, Config.PLAYER.radius)) {
+        this._setPosition(player, stand.x, stand.y);
+        return;
+      }
+    }
+    player.dirty = true;
+  }
+
   // ---- tables --------------------------------------------------------
 
   /** Returns null on success or a message explaining why the player cannot sit. */
   seatPlayer(player, tableId, seat) {
+    if (player.loungeId !== null) this.leaveLounge(player);
     const table = this.tablesById.get(tableId);
     if (!table || player.tableId !== null) return 'You cannot sit there.';
     if (table.matchId) return 'That game is already running.';
@@ -421,9 +493,11 @@ export class GameServer {
         id: p.id,
         name: p.displayName,
         color: p.color,
+        avatar: p.avatar || Config.AVATARS[0],
         x: Math.round(p.x),
         y: Math.round(p.y),
-        seated: p.tableId !== null,
+        seated: p.tableId !== null || p.loungeId !== null,
+        loungeId: p.loungeId || null,
       });
     }
     return list;

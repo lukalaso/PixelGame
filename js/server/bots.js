@@ -3,22 +3,42 @@ import { Util } from '../shared/util.js';
 import { Physics } from '../shared/physics.js';
 
 const { randInt } = Util;
-const NAMES = ['Pixel', 'Nova', 'Byte', 'Kiwi', 'Mochi', 'Echo', 'Sprout', 'Comet'];
+const BOT_ROSTER = [
+  { name: 'Pixel', avatar: 'boy' },
+  { name: 'Nova', avatar: 'girl' },
+  { name: 'Byte', avatar: 'boy' },
+  { name: 'Kiwi', avatar: 'girl' },
+  { name: 'Mochi', avatar: 'girl' },
+  { name: 'Echo', avatar: 'boy' },
+  { name: 'Sprout', avatar: 'boy' },
+  { name: 'Clover', avatar: 'girl' },
+];
 const WANDER_ZONES = [
-  { x1: 600, x2: 905, y1: 82, y2: 545 },
-  { x1: 270, x2: 345, y1: 85, y2: 545 },
-  { x1: 560, x2: 680, y1: 95, y2: 530 },
+  { x1: 600, x2: 885, y1: 92, y2: 390 },
+  { x1: 270, x2: 345, y1: 92, y2: 530 },
+  { x1: 560, x2: 650, y1: 95, y2: 525 },
+  { x1: 1040, x2: 1330, y1: 275, y2: 470 },
+  { x1: 1580, x2: 1790, y1: 245, y2: 440 },
+  { x1: 1270, x2: 1590, y1: 155, y2: 235 },
 ];
 
-function pickWanderPoint() {
-  const z = WANDER_ZONES[randInt(0, WANDER_ZONES.length - 1)];
-  return { x: randInt(z.x1, z.x2), y: randInt(z.y1, z.y2) };
+function pickWanderPoint(sameSideX = null) {
+  const hall = Config.WORLD.hallWidth || 960;
+  for (let i = 0; i < 12; i++) {
+    const z = WANDER_ZONES[randInt(0, WANDER_ZONES.length - 1)];
+    if (sameSideX !== null && ((sameSideX < hall) !== (z.x1 < hall))) continue;
+    const pt = { x: randInt(z.x1, z.x2), y: randInt(z.y1, z.y2) };
+    if (!Physics.collidesWithTables(pt.x, pt.y, Config.PLAYER.radius)) return pt;
+  }
+  return sameSideX !== null && sameSideX >= hall
+    ? { x: 1140, y: 316 }
+    : { x: 760, y: 316 };
 }
 
 /**
- * Server-side bots: they wander the lobby, steer around tables, join configured
- * tables where a human is already waiting, and answer via tick-scheduled timers
- * (no dangling setTimeouts).
+ * Server-side bots: they wander both the Guild Hall and the sunlit Courtyard Park,
+ * use the east door cleanly between indoor & outdoor zones, avoid getting stuck via
+ * progress tracking + consistent detour steering, join waiting tables, and answer via timers.
  */
 export class BotController {
   constructor(server, count) {
@@ -29,15 +49,25 @@ export class BotController {
 
     const now = Date.now();
     for (let i = 0; i < count; i++) {
-      const player = server.addBot(NAMES[i % NAMES.length], Config.COLORS[(i + 3) % Config.COLORS.length]);
+      const spec = BOT_ROSTER[i % BOT_ROSTER.length];
+      const player = server.addBot(
+        spec.name,
+        Config.COLORS[(i + 3) % Config.COLORS.length],
+        spec.avatar,
+      );
       const bot = {
         player,
         target: null,
         via: null,
+        doorCrossing: null,
         claim: null,
-        idleUntil: now + randInt(500, 3000),
+        idleUntil: now + randInt(500, 2600),
         wasSeated: false,
-        stuckTicks: 0,
+        detourSign: 0,
+        checkAt: now + 700,
+        checkX: player.x,
+        checkY: player.y,
+        stallCount: 0,
         accuracy: 0.45 + Math.random() * 0.4,
       };
       this.bots.push(bot);
@@ -55,8 +85,6 @@ export class BotController {
     for (const p of match.players) {
       const bot = this.byId.get(p.id);
       if (!bot) continue;
-      // Bots answer within a believable window instead of sometimes using the whole timer,
-      // so a human is never left staring at a stalled round.
       const maxDelay = Math.max(1800, Math.min(Config.MATCH.questionMs - 1500, 9000));
       const minDelay = Math.min(1500, maxDelay);
       this.pendingAnswers.push({
@@ -92,6 +120,28 @@ export class BotController {
     }
   }
 
+  _setRoute(bot, target, now) {
+    const p = bot.player;
+    const hall = Config.WORLD.hallWidth || 960;
+    const D = Config.DOOR;
+    bot.target = target;
+    bot.detourSign = 0;
+    bot.stallCount = 0;
+    bot.checkAt = now + 700;
+    bot.checkX = p.x;
+    bot.checkY = p.y;
+
+    const inHall = p.x < hall;
+    const targetInHall = target.x < hall;
+    if (inHall !== targetInHall) {
+      bot.doorCrossing = inHall ? 'outside' : 'inside';
+      bot.via = { x: inHall ? D.inX : D.outX, y: inHall ? D.inY : D.outY };
+    } else {
+      bot.doorCrossing = null;
+      bot.via = null;
+    }
+  }
+
   _updateBot(bot, dt, now) {
     const p = bot.player;
     if (p.tableId !== null) {
@@ -99,16 +149,19 @@ export class BotController {
       return;
     }
 
-    // Brief pause after standing up from a table/match so bots don't snap immediately.
     if (bot.wasSeated) {
       bot.wasSeated = false;
       bot.target = null;
       bot.via = null;
+      bot.doorCrossing = null;
       bot.claim = null;
-      bot.stuckTicks = 0;
+      bot.detourSign = 0;
+      bot.stallCount = 0;
       bot.idleUntil = now + randInt(700, 1800);
       return;
     }
+
+    if (now < bot.idleUntil) return;
 
     if (bot.target) {
       if (bot.claim && !this._validClaim(bot.claim)) {
@@ -117,8 +170,9 @@ export class BotController {
       }
 
       const goal = bot.via || bot.target;
-      const step = Config.PLAYER.speed * 0.7 * dt;
-      const res = Physics.steerToward(p.x, p.y, goal.x, goal.y, step, Config.PLAYER.radius);
+      const step = Config.PLAYER.speed * 0.72 * dt;
+      const res = Physics.steerToward(p.x, p.y, goal.x, goal.y, step, Config.PLAYER.radius, bot.detourSign);
+      bot.detourSign = res.detourSign || 0;
 
       if (res.x !== p.x || res.y !== p.y) {
         p.x = res.x;
@@ -127,31 +181,43 @@ export class BotController {
       }
 
       if (res.arrived) {
-        bot.stuckTicks = 0;
+        bot.stallCount = 0;
+        bot.detourSign = 0;
         if (bot.via) {
+          if (bot.doorCrossing) {
+            const to = bot.doorCrossing;
+            const D = Config.DOOR;
+            p.x = to === 'outside' ? D.outX : D.inX;
+            p.y = to === 'outside' ? D.outY : D.inY;
+            p.dirty = true;
+            bot.doorCrossing = null;
+            this.server._broadcast({ type: 'doorUsed', data: { playerId: p.id, to } });
+            bot.idleUntil = now + 260;
+          }
           bot.via = null;
+          bot.checkAt = now + 900;
+          bot.checkX = p.x;
+          bot.checkY = p.y;
         } else {
           this._arrive(bot, now);
         }
         return;
       }
 
-      if (res.blocked) {
-        bot.stuckTicks++;
-        // Nudge toward the middle corridor if stuck on a table/prop corner before giving up.
-        if (bot.stuckTicks === 10 || bot.stuckTicks === 20) {
-          const nudgeY = p.y < 320 ? -24 : 24;
-          const alt = Physics.moveWithCollision(p.x, p.y, 0, Math.sign(nudgeY) * step, Config.PLAYER.radius);
-          if (alt.y !== p.y) {
-            p.y = alt.y;
-            p.dirty = true;
+      // True progress-based anti-stuck check (catches oscillation as well as hard blocks)
+      if (now >= bot.checkAt) {
+        const progressed = Math.hypot(p.x - bot.checkX, p.y - bot.checkY);
+        bot.checkX = p.x;
+        bot.checkY = p.y;
+        bot.checkAt = now + 650;
+        if (progressed < 8 || res.blocked) {
+          bot.stallCount++;
+          if (bot.stallCount >= 2) {
+            this._giveUp(bot, now, true);
           }
+        } else {
+          bot.stallCount = 0;
         }
-        if (bot.stuckTicks > 28) {
-          this._giveUp(bot, now);
-        }
-      } else {
-        bot.stuckTicks = 0;
       }
       return;
     }
@@ -161,18 +227,14 @@ export class BotController {
     if (seat) {
       const cfg = Config.TABLE_BY_ID[seat.tableId];
       bot.claim = seat;
-      bot.target = { x: seat.x, y: seat.y };
-      bot.via = (p.x - cfg.x) * (seat.x - cfg.x) < 0
-        ? { x: cfg.x, y: p.y <= cfg.y ? cfg.y - cfg.h / 2 - 22 : cfg.y + cfg.h / 2 + 22 }
-        : null;
-      bot.stuckTicks = 0;
+      this._setRoute(bot, { x: seat.x, y: seat.y }, now);
+      if (!bot.via && (p.x - cfg.x) * (seat.x - cfg.x) < 0) {
+        bot.via = { x: cfg.x, y: p.y <= cfg.y ? cfg.y - cfg.h / 2 - 22 : cfg.y + cfg.h / 2 + 22 };
+      }
       return;
     }
 
-    if (now < bot.idleUntil) return;
-    bot.target = pickWanderPoint();
-    bot.via = null;
-    bot.stuckTicks = 0;
+    this._setRoute(bot, pickWanderPoint(), now);
   }
 
   _arrive(bot, now) {
@@ -180,18 +242,18 @@ export class BotController {
     bot.claim = null;
     bot.target = null;
     bot.via = null;
+    bot.doorCrossing = null;
     bot.idleUntil = now + randInt(1200, 3200);
     if (claim && this.server.seatPlayer(bot.player, claim.tableId, claim.seat) !== null) {
-      this._giveUp(bot, now);
+      this._giveUp(bot, now, true);
     }
   }
 
-  _giveUp(bot, now) {
+  _giveUp(bot, now, preferLocal = false) {
     bot.claim = null;
-    bot.via = null;
-    bot.stuckTicks = 0;
-    bot.idleUntil = now + 250;
-    bot.target = pickWanderPoint();
+    bot.idleUntil = now + 220;
+    const pt = pickWanderPoint(preferLocal ? bot.player.x : null);
+    this._setRoute(bot, pt, now);
   }
 
   _hasHuman(table) {

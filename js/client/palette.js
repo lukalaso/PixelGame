@@ -1,18 +1,17 @@
 /**
- * Color helpers and curated 16-bit warm tavern / scholar's hall color ramps.
- * Used by procedural pixel-art sprite baking so every player hue has crisp
- * highlights, midtones, shadows, and cohesive warm-dark outlines.
+ * Color helpers and curated 16-bit warm guild hall & sunlit courtyard palettes.
  */
 export const PALETTE = Object.freeze({
   ink: '#24160e',
-  inkSoft: '#3a2417',
+  inkSoft: '#3b2416',
+  outline: '#321e13',
   cream: '#f5e8c8',
   creamLight: '#fff7e2',
   creamDim: '#d8c394',
   woodDark: '#472c1a',
   woodMid: '#6e472b',
   woodLight: '#94633e',
-  woodHi: '#b68156',
+  woodHi: '#b88356',
   gold: '#f2c14e',
   goldLight: '#ffe796',
   goldDark: '#b88424',
@@ -22,13 +21,34 @@ export const PALETTE = Object.freeze({
   sage: '#5d9b47',
   sageHi: '#85c46a',
   sageDark: '#3c6b2d',
-  skinBase: '#f4c79c',
-  skinShadow: '#d89b6c',
-  skinHi: '#ffe0bd',
-  hairBase: '#4b2f1f',
-  hairHi: '#6f4830',
-  bootBase: '#332015',
-  bootHi: '#543726',
+  grassDeep: '#4d8436',
+  grassMid: '#5f9c42',
+  grassLight: '#72b350',
+  grassTip: '#8dcf64',
+  waterDeep: '#2e6b87',
+  waterMid: '#438dab',
+  waterLight: '#6cc0d9',
+  waterFoam: '#e4fbff',
+  stoneDark: '#5b5652',
+  stoneMid: '#8a8277',
+  stoneLight: '#b8ae9f',
+  stoneHi: '#ded4c3',
+  blossomDark: '#c95f7b',
+  blossomMid: '#eb88a3',
+  blossomHi: '#ffc2d2',
+  skinBase: '#ffd9b3',
+  skinShadow: '#e2a67a',
+  skinHi: '#ffedd8',
+  blush: '#f5928c',
+  eyeDark: '#261a2e',
+  hairBoyDark: '#4d2b19',
+  hairBoyBase: '#724227',
+  hairBoyHi: '#9e5f3a',
+  hairGirlDark: '#5b281c',
+  hairGirlBase: '#873f2c',
+  hairGirlHi: '#ba6144',
+  bootBase: '#422719',
+  bootHi: '#6b412a',
 });
 
 export function hexToRgb(hex) {
@@ -57,9 +77,8 @@ export function shadeColor(hex, amount) {
     );
   }
   const t = 1 + amount;
-  // Pull shadows slightly toward warm mahogany (#24160e) rather than pure black.
   return rgbToHex(
-    36 + (r - 36) * t,
+    38 + (r - 38) * t,
     22 + (g - 22) * t,
     14 + (b - 14) * t,
   );
@@ -67,7 +86,7 @@ export function shadeColor(hex, amount) {
 
 export function buildColorRamp(baseHex) {
   return {
-    hi: shadeColor(baseHex, 0.34),
+    hi: shadeColor(baseHex, 0.36),
     base: baseHex,
     mid: shadeColor(baseHex, -0.18),
     dark: shadeColor(baseHex, -0.42),

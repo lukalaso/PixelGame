@@ -1,9 +1,9 @@
 /**
  * Zero-GC fixed-capacity ring-buffer particle pool.
- * Handles footstep dust puffs, sit/ready sparkles, and warm candle embers.
+ * Handles indoor footstep dust, outdoor grass clippings, sit/ready sparkles, and breeze petals.
  */
 export class ParticlePool {
-  constructor(capacity = 160) {
+  constructor(capacity = 180) {
     this.capacity = capacity;
     this.active = new Uint8Array(capacity);
     this.x = new Float32Array(capacity);
@@ -42,17 +42,34 @@ export class ParticlePool {
 
   emitDust(x, y, dirX = 0, dirY = 0) {
     for (let k = 0; k < 3; k++) {
-      const jitterX = (Math.random() - 0.5) * 14 - dirX * 10;
+      const jitterX = (Math.random() - 0.5) * 10 - dirX * 8;
+      const jitterY = (Math.random() - 0.5) * 6 - dirY * 5;
+      this.spawn({
+        x: x + (Math.random() - 0.5) * 5,
+        y: y + 8 + (Math.random() - 0.5) * 2,
+        vx: jitterX,
+        vy: jitterY - 6 - Math.random() * 5,
+        life: 0.24 + Math.random() * 0.12,
+        size: k === 0 ? 2 : 1.5,
+        gravity: 12,
+        color: k === 0 ? '#e8d4ad' : '#d5bc8f',
+      });
+    }
+  }
+
+  emitGrass(x, y, dirX = 0, dirY = 0) {
+    for (let k = 0; k < 4; k++) {
+      const jitterX = (Math.random() - 0.5) * 16 - dirX * 10;
       const jitterY = (Math.random() - 0.5) * 8 - dirY * 6;
       this.spawn({
         x: x + (Math.random() - 0.5) * 6,
-        y: y + 8 + (Math.random() - 0.5) * 3,
+        y: y + 8 + (Math.random() - 0.5) * 2,
         vx: jitterX,
-        vy: jitterY - 8 - Math.random() * 6,
+        vy: jitterY - 12 - Math.random() * 8,
         life: 0.28 + Math.random() * 0.14,
-        size: k === 0 ? 3 : 2,
-        gravity: 14,
-        color: k === 0 ? '#e8d4ad' : '#d5bc8f',
+        size: k % 2 === 0 ? 2 : 1.5,
+        gravity: 44,
+        color: k === 0 ? '#97e36b' : k === 1 ? '#5d9b47' : '#f5e8c8',
       });
     }
   }
@@ -87,7 +104,6 @@ export class ParticlePool {
       this.vy[i] += this.gravity[i] * dt;
       this.x[i] += this.vx[i] * dt;
       this.y[i] += this.vy[i] * dt;
-      // Gentle air drag
       const drag = Math.exp(-3.2 * dt);
       this.vx[i] *= drag;
     }

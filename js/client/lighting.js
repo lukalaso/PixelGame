@@ -1,11 +1,12 @@
 import { Config } from '../shared/config.js';
+import { getFlameSprite } from './sprites.js';
 
 /**
- * Pre-baked radial light stamps & tight window sunbeam stamp:
+ * Zone-aware pre-baked additive lighting system:
  * - Zero per-frame gradient allocations
- * - Tight 160x168 sunbeam stamp (avoids full-screen 960x640 overdraw)
- * - Flickering warm amber halos around wall sconces & lounge lamp
- * - Subtle status glow rings on tables
+ * - Indoor: angled north window sunbeams, flickering wall sconces, lounge floor lamp & door transom glow
+ * - Outdoor: warm wrought-iron garden lantern glows & cozy cottage door spill
+ * - Table status ground glows & targeted seat/lounge/door highlight halos
  */
 export class Lighting {
   constructor(windows, sconces) {
@@ -37,21 +38,21 @@ export class Lighting {
   }
 
   _buildSunbeamStamp() {
-    const w = 160;
-    const h = 164;
-    const ox = 26; // window center X inside stamp
+    const w = 164;
+    const h = 168;
+    const ox = 28;
     const c = document.createElement('canvas');
     c.width = w;
     c.height = h;
     const ctx = c.getContext('2d');
 
-    const beamBottom = 148;
-    const beamShift = 52;
+    const beamBottom = 152;
+    const beamShift = 54;
 
     const softGrad = ctx.createLinearGradient(ox, 0, ox + beamShift * 0.65, beamBottom);
-    softGrad.addColorStop(0, 'rgba(255, 236, 174, 0.16)');
-    softGrad.addColorStop(0.55, 'rgba(255, 226, 152, 0.06)');
-    softGrad.addColorStop(1, 'rgba(255, 226, 152, 0)');
+    softGrad.addColorStop(0, 'rgba(255, 238, 178, 0.20)');
+    softGrad.addColorStop(0.55, 'rgba(255, 228, 156, 0.08)');
+    softGrad.addColorStop(1, 'rgba(255, 228, 156, 0)');
     ctx.fillStyle = softGrad;
     ctx.beginPath();
     ctx.moveTo(ox - 22, 0);
@@ -61,108 +62,125 @@ export class Lighting {
     ctx.closePath();
     ctx.fill();
 
-    const paneGrad = ctx.createLinearGradient(ox, 0, ox + beamShift * 0.55, beamBottom - 18);
-    paneGrad.addColorStop(0, 'rgba(255, 246, 204, 0.16)');
-    paneGrad.addColorStop(0.65, 'rgba(255, 236, 176, 0.05)');
-    paneGrad.addColorStop(1, 'rgba(255, 236, 176, 0)');
+    const paneGrad = ctx.createLinearGradient(ox, 0, ox + beamShift * 0.55, beamBottom - 16);
+    paneGrad.addColorStop(0, 'rgba(255, 248, 210, 0.18)');
+    paneGrad.addColorStop(0.65, 'rgba(255, 238, 180, 0.06)');
+    paneGrad.addColorStop(1, 'rgba(255, 238, 180, 0)');
     ctx.fillStyle = paneGrad;
 
     ctx.beginPath();
     ctx.moveTo(ox - 18, 0);
     ctx.lineTo(ox - 1, 0);
-    ctx.lineTo(ox + beamShift * 0.76, beamBottom - 18);
-    ctx.lineTo(ox - 18 + beamShift * 0.64, beamBottom - 18);
+    ctx.lineTo(ox + beamShift * 0.76, beamBottom - 16);
+    ctx.lineTo(ox - 18 + beamShift * 0.64, beamBottom - 16);
     ctx.closePath();
     ctx.fill();
 
     ctx.beginPath();
     ctx.moveTo(ox + 3, 0);
     ctx.lineTo(ox + 20, 0);
-    ctx.lineTo(ox + 20 + beamShift * 0.92, beamBottom - 18);
-    ctx.lineTo(ox + 3 + beamShift * 0.78, beamBottom - 18);
+    ctx.lineTo(ox + 20 + beamShift * 0.92, beamBottom - 16);
+    ctx.lineTo(ox + 3 + beamShift * 0.78, beamBottom - 16);
     ctx.closePath();
     ctx.fill();
 
-    const pool = this._getGlow('rgba(255, 228, 150, 0.14)', 70);
-    ctx.drawImage(pool, Math.round(ox + beamShift * 0.45 - 70), 12);
+    const pool = this._getGlow('rgba(255, 232, 158, 0.18)', 72);
+    ctx.drawImage(pool, Math.round(ox + beamShift * 0.45 - 72), 14);
 
     return { canvas: c, ox };
   }
 
-  drawTableGroundAuras(ctx, world, hint, now) {
+  drawTableGroundAuras(ctx, world, hint, now, isOutside = false) {
     const t = now * 0.001;
     const prevOp = ctx.globalCompositeOperation;
     ctx.globalCompositeOperation = 'lighter';
 
-    for (const table of Config.TABLES) {
-      const st = world.tables.get(table.id);
-      if (!st) continue;
+    if (!isOutside) {
+      for (const table of Config.TABLES) {
+        const st = world.tables.get(table.id);
+        if (!st) continue;
 
-      let aura = null;
-      if (st.inMatch) {
-        aura = 'rgba(224, 90, 66, 0.16)';
-      } else if (st.settings) {
-        aura = 'rgba(106, 168, 79, 0.15)';
-      } else if (st.seats.some(Boolean)) {
-        aura = 'rgba(242, 193, 78, 0.16)';
-      }
+        let aura = null;
+        if (st.inMatch) aura = 'rgba(224, 92, 68, 0.18)';
+        else if (st.settings) aura = 'rgba(110, 176, 82, 0.17)';
+        else if (st.seats.some(Boolean)) aura = 'rgba(242, 193, 78, 0.18)';
 
-      if (aura) {
-        const pulse = 0.88 + 0.12 * Math.sin(t * 2.4 + table.y * 0.02);
-        const radius = table.type === '2v2' ? 62 : 50;
-        const stamp = this._getGlow(aura, radius);
-        ctx.globalAlpha = pulse;
-        ctx.drawImage(stamp, Math.round(table.x - radius), Math.round(table.y - radius));
+        if (aura) {
+          const pulse = 0.88 + 0.12 * Math.sin(t * 2.2 + table.y * 0.02);
+          const radius = table.type === '2v2' ? 66 : 52;
+          const stamp = this._getGlow(aura, radius);
+          ctx.globalAlpha = pulse;
+          ctx.drawImage(stamp, Math.round(table.x - radius), Math.round(table.y - radius));
+        }
       }
     }
 
     if (hint) {
-      const cfg = Config.TABLE_BY_ID[hint.tableId];
-      const seat = cfg.seats[hint.seat];
-      const pulse = 0.7 + 0.3 * Math.sin(t * 6.5);
-      const stamp = this._getGlow('rgba(255, 224, 120, 0.32)', 26);
-      ctx.globalAlpha = pulse;
-      ctx.drawImage(stamp, Math.round(seat.x - 26), Math.round(seat.y - 26));
+      let pos = null;
+      if (hint.kind === 'lounge') pos = Config.LOUNGE_SEAT_BY_ID[hint.loungeId];
+      else if (hint.kind === 'door') pos = { x: Config.DOOR.x, y: Config.DOOR.y };
+      else pos = Config.TABLE_BY_ID[hint.tableId]?.seats[hint.seat];
+      if (pos) {
+        const pulse = 0.74 + 0.26 * Math.sin(t * 4.5);
+        const stamp = this._getGlow('rgba(255, 224, 120, 0.36)', 26);
+        ctx.globalAlpha = pulse;
+        ctx.drawImage(stamp, Math.round(pos.x - 26), Math.round(pos.y - 26));
+      }
     }
 
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = prevOp;
   }
 
-  drawAtmosphere(ctx, now, reducedMotion = false) {
+  drawAtmosphere(ctx, now, reducedMotion = false, isOutside = false) {
     const t = reducedMotion ? 0 : now * 0.001;
-    const { topWall } = Config.WORLD;
+    const { topWall, hallWidth } = Config.WORLD;
     const prevOp = ctx.globalCompositeOperation;
     ctx.globalCompositeOperation = 'lighter';
 
-    // 1. Tight pre-baked window sunbeam stamps
-    ctx.globalAlpha = reducedMotion ? 1 : 0.92 + 0.08 * Math.sin(t * 0.45);
-    for (let i = 0; i < this.windows.length; i++) {
-      ctx.drawImage(this.sunbeamStamp.canvas, this.windows[i] - this.sunbeamStamp.ox, topWall);
+    if (!isOutside) {
+      // 1. North window sunbeams
+      ctx.globalAlpha = reducedMotion ? 1 : 0.92 + 0.08 * Math.sin(t * 0.45);
+      for (let i = 0; i < this.windows.length; i++) {
+        ctx.drawImage(this.sunbeamStamp.canvas, this.windows[i] - this.sunbeamStamp.ox, topWall);
+      }
+
+      // 2. Soft daylight spill from upper glass transom on the east door
+      const doorGlow = this._getGlow('rgba(255, 240, 175, 0.18)', 64);
+      ctx.globalAlpha = reducedMotion ? 0.85 : 0.82 + 0.12 * Math.sin(t * 0.6);
+      ctx.drawImage(doorGlow, hallWidth - 78, 316 - 64);
+
+      // 3. Flickering warm brass wall sconce halos
+      const sconceStamp = this._getGlow('rgba(255, 198, 92, 0.34)', 48);
+      for (let i = 0; i < this.sconces.length; i++) {
+        const lx = this.sconces[i];
+        const flicker = reducedMotion ? 0.95 : 0.86 + 0.14 * Math.sin(t * 4.2 + i * 2.17) + 0.05 * Math.sin(t * 9.5 + i);
+        ctx.globalAlpha = Math.max(0.68, Math.min(1, flicker));
+        ctx.drawImage(sconceStamp, lx - 48, 16 - 48);
+      }
+
+      // 4. Cozy lounge floor lamp warm glow pool beside Chesterfield sofa
+      const loungeGlow = this._getGlow('rgba(255, 205, 108, 0.30)', 72);
+      ctx.globalAlpha = reducedMotion ? 0.92 : 0.9 + 0.1 * Math.sin(t * 2.6);
+      ctx.drawImage(loungeGlow, 834 - 72, 502 - 72);
+    } else {
+      // Subtle warm glass highlights inside daytime wrought-iron park lanterns
+      const lanternGlow = this._getGlow('rgba(255, 232, 168, 0.14)', 22);
+      ctx.globalAlpha = reducedMotion ? 0.8 : 0.76 + 0.1 * Math.sin(t * 2.8);
+      ctx.drawImage(lanternGlow, 1068 - 22, 248 - 22);
+      ctx.drawImage(lanternGlow, 1404 - 22, 252 - 22);
     }
-
-    // 2. Flickering warm brass wall sconce halos
-    const sconceStamp = this._getGlow('rgba(255, 198, 92, 0.30)', 46);
-    for (let i = 0; i < this.sconces.length; i++) {
-      const lx = this.sconces[i];
-      const flicker = reducedMotion ? 0.95 : 0.84 + 0.16 * Math.sin(t * 5.8 + i * 2.17) + 0.06 * Math.sin(t * 13.1 + i);
-      ctx.globalAlpha = Math.max(0.65, Math.min(1, flicker));
-      ctx.drawImage(sconceStamp, lx - 46, 18 - 46);
-
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = '#fff3be';
-      const fy = 13 + (!reducedMotion && Math.sin(t * 8 + i * 1.7) > 0.25 ? 0 : 1);
-      ctx.fillRect(lx - 1, fy, 2, 3);
-      ctx.fillStyle = '#ffbf4d';
-      ctx.fillRect(lx - 2, fy + 2, 4, 2);
-    }
-
-    // 3. Cozy lounge floor lamp warm pool beside the sofa
-    const loungeGlow = this._getGlow('rgba(255, 205, 108, 0.24)', 64);
-    ctx.globalAlpha = reducedMotion ? 0.9 : 0.88 + 0.12 * Math.sin(t * 3.1);
-    ctx.drawImage(loungeGlow, 868 - 64, 586 - 64);
 
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = prevOp;
+
+    if (!isOutside) {
+      for (let i = 0; i < this.sconces.length; i++) {
+        const lx = this.sconces[i];
+        const frame = reducedMotion ? 0 : Math.floor((t * 5 + i * 1.3)) % 3;
+        const flame = getFlameSprite('gold', frame);
+        ctx.drawImage(flame, lx - 4, 6);
+      }
+    }
   }
 }

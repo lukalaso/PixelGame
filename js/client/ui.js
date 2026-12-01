@@ -1,6 +1,7 @@
 import { Config } from '../shared/config.js';
 import { Emitter } from '../shared/util.js';
 import { Topics, poolFor, describeSettings } from '../shared/questions.js';
+import { drawCharacterPreview } from './characterSprites.js';
 import { Sfx } from './sfx.js';
 
 const $ = (id) => document.getElementById(id);
@@ -28,9 +29,12 @@ export class UI extends Emitter {
     this.authMode = 'login';
     this.match = null;
     this.pickedColor = Config.COLORS[0];
+    this.pickedAvatar = Config.AVATARS[0];
+    this.authAvatar = Config.AVATARS[0];
     this.toastTimer = null;
     this.create = { open: false, isNew: false, topics: new Set(), rounds: Config.MATCH.defaultRounds };
     this.lastTimerScale = '';
+    this.lastPreviewKey = '';
     this._bindAuth();
     this._bindHud();
     this._bindProfile();
@@ -60,6 +64,9 @@ export class UI extends Emitter {
     document.querySelectorAll('#auth-tabs button').forEach((b) =>
       b.addEventListener('click', () => this._setAuthMode(b.dataset.mode)),
     );
+    document.querySelectorAll('#auth-avatars .avatar-choice').forEach((b) =>
+      b.addEventListener('click', () => this._pickAuthAvatar(b.dataset.avatar)),
+    );
     for (const id of ['auth-username', 'auth-password', 'auth-display']) {
       $(id).addEventListener('input', () => this.setAuthError(''));
     }
@@ -70,14 +77,35 @@ export class UI extends Emitter {
         username: $('auth-username').value,
         password: $('auth-password').value,
         displayName: $('auth-display').value,
+        avatar: this.authAvatar,
       });
     });
     $('btn-quick-login').addEventListener('click', (e) => {
       e.currentTarget.blur();
       this.setAuthError('');
-      this.emit('quickLogin');
+      this.emit('quickLogin', { avatar: this.authAvatar });
     });
+    this._pickAuthAvatar(this.authAvatar);
+    this._renderMiniPreviews();
     this._setAuthMode('login');
+  }
+
+  _pickAuthAvatar(avatar) {
+    this.authAvatar = Config.AVATARS.includes(avatar) ? avatar : Config.AVATARS[0];
+    document.querySelectorAll('#auth-avatars .avatar-choice').forEach((b) => {
+      const active = b.dataset.avatar === this.authAvatar;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', String(active));
+    });
+  }
+
+  _renderMiniPreviews() {
+    document.querySelectorAll('#auth-avatars canvas.avatar-mini').forEach((c) => {
+      drawCharacterPreview(c, c.dataset.preview, Config.COLORS[0], 0, false);
+    });
+    document.querySelectorAll('#profile-avatars canvas.avatar-mini').forEach((c) => {
+      drawCharacterPreview(c, c.dataset.preview, this.pickedColor, 0, false);
+    });
   }
 
   _setAuthMode(mode) {
@@ -101,6 +129,7 @@ export class UI extends Emitter {
     $('screen-auth').hidden = false;
     $('hud').hidden = true;
     this.setAuthError('');
+    this._renderMiniPreviews();
     $('auth-username').focus();
     this.emit('uiChanged');
   }
@@ -151,8 +180,26 @@ export class UI extends Emitter {
 
   setPrompt(text) {
     const node = $('hud-prompt');
-    setText(node, text);
     const hasPrompt = text !== '';
+    if (node.dataset.raw !== text) {
+      node.dataset.raw = text;
+      if (!hasPrompt) {
+        node.replaceChildren();
+      } else if (text.startsWith('E: ')) {
+        node.replaceChildren(
+          el('span', 'prompt-key', 'E'),
+          el('span', 'prompt-text', text.slice(3)),
+        );
+      } else if (text.endsWith(' · E to stand up')) {
+        node.replaceChildren(
+          el('span', 'prompt-text', text.slice(0, -' · E to stand up'.length)),
+          el('span', 'prompt-key', 'E'),
+          el('span', 'prompt-text', 'stand up'),
+        );
+      } else {
+        node.textContent = text;
+      }
+    }
     node.hidden = !hasPrompt;
     $('hud-help').hidden = hasPrompt;
   }
@@ -172,6 +219,9 @@ export class UI extends Emitter {
   }
 
   _bindProfile() {
+    document.querySelectorAll('#profile-avatars .avatar-choice').forEach((b) =>
+      b.addEventListener('click', () => this._pickAvatar(b.dataset.avatar)),
+    );
     const box = $('profile-colors');
     Config.COLORS.forEach((c) => {
       const b = el('button', 'swatch');
@@ -187,7 +237,11 @@ export class UI extends Emitter {
     $('profile-form').addEventListener('submit', (e) => {
       e.preventDefault();
       this.setProfileError('');
-      this.emit('saveProfile', { displayName: $('profile-display').value, color: this.pickedColor });
+      this.emit('saveProfile', {
+        displayName: $('profile-display').value,
+        color: this.pickedColor,
+        avatar: this.pickedAvatar,
+      });
     });
     document.addEventListener('keydown', (e) => {
       if (e.code === 'Escape' && this.isProfileOpen()) {
@@ -197,11 +251,23 @@ export class UI extends Emitter {
     });
   }
 
+  _pickAvatar(avatar) {
+    this.pickedAvatar = Config.AVATARS.includes(avatar) ? avatar : Config.AVATARS[0];
+    document.querySelectorAll('#profile-avatars .avatar-choice').forEach((b) => {
+      const active = b.dataset.avatar === this.pickedAvatar;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', String(active));
+    });
+    this.lastPreviewKey = '';
+  }
+
   _pickColor(color) {
     this.pickedColor = color;
     document.querySelectorAll('#profile-colors .swatch').forEach((b) =>
       b.classList.toggle('active', b.dataset.color === color),
     );
+    this._renderMiniPreviews();
+    this.lastPreviewKey = '';
   }
 
   setProfileError(msg) {
@@ -213,6 +279,8 @@ export class UI extends Emitter {
     $('hud-name').textContent = profile.displayName;
     $('hud-level').textContent = 'Lv ' + profile.level;
     $('hud-swatch').style.background = profile.color;
+    const progress = profile.xp % 100;
+    $('hud-xp-fill').style.width = `${progress}%`;
 
     const top = el('div', 'pstat-row');
     top.append(
@@ -228,7 +296,6 @@ export class UI extends Emitter {
       el('span', 'pstat-draws', `${profile.draws} Draws`),
     );
     $('profile-stats').replaceChildren(top, record);
-    const progress = profile.xp % 100;
     $('profile-xp-fill').style.width = `${progress}%`;
     $('profile-xp-next').textContent = `${progress} / 100 XP to Level ${profile.level + 1}`;
   }
@@ -236,6 +303,7 @@ export class UI extends Emitter {
   openProfile() {
     if (!this.profile) return;
     $('profile-display').value = this.profile.displayName;
+    this._pickAvatar(this.profile.avatar || Config.AVATARS[0]);
     this._pickColor(this.profile.color);
     this.setProfileError('');
     $('screen-profile').hidden = false;
@@ -586,8 +654,19 @@ export class UI extends Emitter {
     this.emit('uiChanged');
   }
 
-  /** Called every frame: drains the timer bar via compositor-only scaleX transform. */
+  /** Called every frame: drains the timer bar and animates the profile character preview. */
   tick(now) {
+    if (this.isProfileOpen()) {
+      const step = Math.floor(now / 420) % 6;
+      const frame = step === 1 ? 1 : step === 3 ? 2 : 0;
+      const blink = (now % 3200) < 150;
+      const key = `${this.pickedAvatar}|${this.pickedColor}|${frame}|${blink}`;
+      if (key !== this.lastPreviewKey) {
+        this.lastPreviewKey = key;
+        drawCharacterPreview($('profile-preview'), this.pickedAvatar, this.pickedColor, frame, blink);
+      }
+    }
+
     const m = this.match;
     if (!m || m.phase === 'ended') return;
     const left = Math.max(0, m.endsAt - now);

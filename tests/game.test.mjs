@@ -9,6 +9,7 @@ import { AccountStore } from '../js/server/accounts.js';
 import { GameServer } from '../js/server/server.js';
 import { Camera } from '../js/client/camera.js';
 import { ParticlePool } from '../js/client/particles.js';
+import { World } from '../js/client/world.js';
 
 const { MATCH } = Config;
 
@@ -324,4 +325,140 @@ test('particle pool wraps ring buffer without exceeding capacity', () => {
   pool.update(1.5);
   assert.equal(pool.count, 0);
 });
+
+test('world walkPhase tracks pixels traveled at calm stride cadence and emits footsteps', () => {
+  const world = new World();
+  let steps = 0;
+  world.onStep = () => { steps++; };
+  world.start('u:test', { x: 800, y: 320 });
+
+  // Simulate 0.55s of walking left (93.5px at 170 px/s -> ~4.25 gait frames, 2 footsteps at 44px intervals)
+  for (let i = 0; i < 11; i++) {
+    world.update(0.05, { x: -1, y: 0 });
+  }
+  assert.equal(world.me.walking, true);
+  assert.ok(Math.abs(world.me.walkPhase - 93.5) < 0.1, `expected ~93.5px walkPhase, got ${world.me.walkPhase}`);
+  assert.equal(steps, 2, 'should emit two footsteps over 93.5px');
+
+  world.update(0.05, { x: 0, y: 0 });
+  assert.equal(world.me.walking, false);
+  assert.equal(world.me.walkPhase, 0);
+});
+
+// ---- east doorway, courtyard grass, boy/girl avatars & lounge seats ----
+
+test('solid east wall separates Guild Hall and Courtyard Park and Physics.minYFor switches horizon', () => {
+  assert.ok(Physics.collidesWithTables(960, 316, 10), 'solid east wall separates zones');
+  assert.ok(Physics.collidesWithTables(960, 120, 10));
+  assert.ok(Physics.collidesWithTables(960, 520, 10));
+  assert.equal(Physics.minYFor(900), Config.WORLD.topWall);
+  assert.equal(Physics.minYFor(1100), Config.WORLD.parkHorizon);
+});
+
+test('isOnGrass distinguishes indoor hall, stone walkways, pond, and courtyard meadow', () => {
+  assert.equal(Physics.isOnGrass(760, 316), false, 'indoor hall floor is not grass');
+  assert.equal(Physics.isOnGrass(1140, 308), false, 'doorway stepping-stone walkway is not grass');
+  assert.equal(Physics.isOnGrass(1468, 438), false, 'courtyard oval pond is not grass');
+  assert.equal(Physics.isOnGrass(1468, 304), false, 'park bench stone terrace is not grass');
+  assert.equal(Physics.isOnGrass(1240, 500), true, 'open park meadow is grass');
+  assert.equal(Physics.isOnGrass(1340, 175), true, 'north park meadow is grass');
+});
+
+test('players can use east door between Guild Hall and Courtyard Park only when near doorway', () => {
+  const server = new GameServer(null, { startLoop: false });
+  const events = [];
+  try {
+    server.connect('c1', (msg) => events.push(msg));
+    server.handle('c1', { type: 'register', data: { username: 'door_p', password: 'secret1', avatar: 'boy' } });
+    const p = server.players.get('u:door_p');
+
+    // Too far away from door
+    [p.x, p.y] = [700, 316];
+    server.handle('c1', { type: 'useDoor', data: { to: 'outside' } });
+    assert.ok(p.x < 960, 'cannot warp through door from across the hall');
+
+    // Move next to inside doorway and step outside
+    [p.x, p.y] = [Config.DOOR.inX, Config.DOOR.inY];
+    server.handle('c1', { type: 'useDoor', data: { to: 'outside' } });
+    assert.equal(p.x, Config.DOOR.outX);
+    assert.equal(p.y, Config.DOOR.outY);
+    assert.ok(events.some((e) => e.type === 'doorUsed' && e.data.to === 'outside'));
+
+    // Step back inside from outside doorway
+    server.handle('c1', { type: 'useDoor', data: { to: 'inside' } });
+    assert.equal(p.x, Config.DOOR.inX);
+    assert.equal(p.y, Config.DOOR.inY);
+    assert.ok(events.some((e) => e.type === 'doorUsed' && e.data.to === 'inside'));
+  } finally {
+    server.destroy();
+  }
+});
+
+test('bots route cleanly through the east door when crossing between hall and park', () => {
+  const server = new GameServer(null, { startLoop: false });
+  try {
+    const bot = server.bots.bots[0];
+    bot.player.x = Config.DOOR.inX;
+    bot.player.y = Config.DOOR.inY;
+    bot.idleUntil = 0;
+    server.bots._setRoute(bot, { x: 1180, y: 316 }, 1000);
+    assert.equal(bot.doorCrossing, 'outside');
+    assert.equal(bot.via.x, Config.DOOR.inX);
+
+    server.bots._updateBot(bot, 0.1, 1000);
+    assert.equal(bot.player.x, Config.DOOR.outX, 'bot steps onto outside doorway threshold');
+    assert.equal(bot.doorCrossing, null);
+  } finally {
+    server.destroy();
+  }
+});
+
+test('accounts persist and validate boy and girl avatar choices', () => {
+  const storage = makeStorage();
+  const store = new AccountStore(storage);
+  const reg = store.register({ username: 'hana', password: 'secret1', avatar: 'girl' });
+  assert.ok(reg.ok);
+  assert.equal(reg.profile.avatar, 'girl');
+
+  const quick = store.quickLogin({ avatar: 'boy' });
+  assert.ok(quick.ok);
+  assert.equal(quick.profile.avatar, 'boy');
+
+  const upd = store.updateProfile('hana', { displayName: 'Hana', color: Config.COLORS[1], avatar: 'invalid_style' });
+  assert.equal(upd.ok, false, 'invalid avatar is rejected');
+
+  const updBoy = store.updateProfile('hana', { displayName: 'Hana', color: Config.COLORS[1], avatar: 'boy' });
+  assert.ok(updBoy.ok);
+  assert.equal(updBoy.profile.avatar, 'boy');
+});
+
+test('players can sit on and stand up from lounge sofa and park bench seats', () => {
+  const server = new GameServer(null, { startLoop: false });
+  try {
+    server.connect('c1', () => {});
+    server.handle('c1', { type: 'register', data: { username: 'lounge_p', password: 'secret1', avatar: 'girl' } });
+    const p = server.players.get('u:lounge_p');
+    const sofa = Config.LOUNGE_SEAT_BY_ID.sofa_0;
+    [p.x, p.y] = [sofa.standX, sofa.standY];
+
+    server.handle('c1', { type: 'sitLounge', data: { loungeId: 'sofa_0' } });
+    assert.equal(p.loungeId, 'sofa_0');
+    assert.equal(p.x, sofa.x);
+    assert.equal(p.y, sofa.y);
+
+    server.handle('c1', { type: 'leaveLounge' });
+    assert.equal(p.loungeId, null);
+    assert.equal(p.y, sofa.standY);
+
+    const park = Config.LOUNGE_SEAT_BY_ID.park_0;
+    [p.x, p.y] = [park.standX, park.standY];
+    server.handle('c1', { type: 'sitLounge', data: { loungeId: 'park_0' } });
+    assert.equal(p.loungeId, 'park_0');
+    assert.equal(p.x, park.x);
+    assert.equal(p.y, park.y);
+  } finally {
+    server.destroy();
+  }
+});
+
 

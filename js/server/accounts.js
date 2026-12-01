@@ -1,7 +1,7 @@
 import { Config } from '../shared/config.js';
 import { Util } from '../shared/util.js';
 
-const { STORAGE_KEY, COLORS } = Config;
+const { STORAGE_KEY, COLORS, AVATARS } = Config;
 const { uid } = Util;
 
 // DEMO-GRADE hashing (cyrb53). A real backend must use bcrypt/argon2 server-side.
@@ -65,6 +65,7 @@ export class AccountStore {
       username: u.username,
       displayName: u.displayName,
       color: u.color,
+      avatar: AVATARS.includes(u.avatar) ? u.avatar : AVATARS[0],
       xp: u.xp,
       level: Math.floor(u.xp / 100) + 1,
       wins: u.wins,
@@ -73,7 +74,7 @@ export class AccountStore {
     };
   }
 
-  register({ username, password, displayName }) {
+  register({ username, password, displayName, avatar }) {
     this._refresh();
     const name = String(username ?? '').trim().toLowerCase();
     if (!/^[a-z0-9_]{3,16}$/.test(name)) return fail('Username: 3-16 letters, numbers or _');
@@ -84,11 +85,13 @@ export class AccountStore {
     if (!dn) return fail('Display name must be 2-16 characters');
     if (this.data.users[name]) return fail('Username already taken');
 
+    const chosenAvatar = AVATARS.includes(avatar) ? avatar : AVATARS[0];
     const salt = uid('s');
     const user = {
       username: name,
       displayName: dn,
       color: COLORS[0],
+      avatar: chosenAvatar,
       salt,
       passHash: hash(salt + password),
       xp: 0,
@@ -111,16 +114,18 @@ export class AccountStore {
     return ok(this.toProfile(user));
   }
 
-  quickLogin() {
+  quickLogin({ avatar } = {}) {
     this._refresh();
     const name = 'tester';
     let user = this.data.users[name];
+    const chosenAvatar = AVATARS.includes(avatar) ? avatar : null;
     if (!user) {
       const salt = uid('s');
       user = {
         username: name,
         displayName: 'Tester',
         color: COLORS[0],
+        avatar: chosenAvatar || AVATARS[0],
         salt,
         passHash: hash(salt + 'tester123'),
         xp: 0,
@@ -131,19 +136,25 @@ export class AccountStore {
       };
       this.data.users[name] = user;
       this._save();
+    } else if (chosenAvatar && user.avatar !== chosenAvatar) {
+      user.avatar = chosenAvatar;
+      this._save();
     }
     return ok(this.toProfile(user));
   }
 
-  updateProfile(username, { displayName, color }) {
+  updateProfile(username, { displayName, color, avatar }) {
     this._refresh();
     const user = this.data.users[username];
     if (!user) return fail('Unknown account');
     const dn = cleanDisplayName(displayName);
     if (!dn) return fail('Display name must be 2-16 characters');
     if (!COLORS.includes(color)) return fail('Invalid colour');
+    const nextAvatar = avatar === undefined ? (user.avatar || AVATARS[0]) : avatar;
+    if (!AVATARS.includes(nextAvatar)) return fail('Invalid avatar style');
     user.displayName = dn;
     user.color = color;
+    user.avatar = nextAvatar;
     this._save();
     return ok(this.toProfile(user));
   }

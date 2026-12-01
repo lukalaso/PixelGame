@@ -22,39 +22,87 @@ const TABLES = Object.freeze(TABLE_DEFS.map((def) => Object.freeze({
   seats: Object.freeze(SEAT_OFFSETS[def.type].map((o) => Object.freeze({ x: def.x + o.x, y: def.y + o.y }))),
 })));
 
+// Solid east dividing wall separating Indoor Guild Hall (0..960) and Outdoor Park (960..1760).
+// Players & bots cross cleanly through the arched door via E / useDoor.
+const WALLS = Object.freeze([
+  Object.freeze({ id: 'wall_east', x: 960, y: 320, w: 18, h: 640 }),
+]);
+
+const DOOR = Object.freeze({
+  x: 960,
+  y: 316,
+  inX: 926,
+  inY: 316,
+  outX: 1002,
+  outY: 316,
+  range: 48,
+});
+
 const PROPS = Object.freeze([
-  Object.freeze({ id: 'p_book1', type: 'bookshelf', x: 76, y: 48, w: 68, h: 20 }),
-  Object.freeze({ id: 'p_book2', type: 'bookshelf', x: 836, y: 48, w: 72, h: 20 }),
-  Object.freeze({ id: 'p_sofa1', type: 'sofa', x: 800, y: 598, w: 96, h: 28 }),
-  Object.freeze({ id: 'p_bench1', type: 'bench', x: 160, y: 600, w: 80, h: 24 }),
-  Object.freeze({ id: 'p_plant1', type: 'plant', x: 24, y: 56, w: 20, h: 20 }),
-  Object.freeze({ id: 'p_plant2', type: 'plant', x: 936, y: 56, w: 20, h: 20 }),
-  Object.freeze({ id: 'p_plant3', type: 'plant', x: 24, y: 614, w: 20, h: 20 }),
-  Object.freeze({ id: 'p_plant4', type: 'plant', x: 936, y: 614, w: 20, h: 20 }),
+  // Indoor Guild Hall furnishings & cozy reading lounge nook (x = 0..950)
+  Object.freeze({ id: 'p_book1', type: 'bookshelf', x: 278, y: 50, w: 72, h: 22 }),
+  Object.freeze({ id: 'p_book2', type: 'bookshelf', x: 706, y: 50, w: 72, h: 22 }),
+  Object.freeze({ id: 'p_coffee', type: 'coffeeTable', x: 760, y: 454, w: 46, h: 22 }),
+  Object.freeze({ id: 'p_sofa1', type: 'sofa', x: 760, y: 524, w: 106, h: 28 }),
+  Object.freeze({ id: 'p_lamp1', type: 'lamp', x: 834, y: 518, w: 18, h: 18 }),
+  Object.freeze({ id: 'p_bench1', type: 'bench', x: 160, y: 588, w: 86, h: 24 }),
+  Object.freeze({ id: 'p_plant1', type: 'plant', x: 26, y: 56, w: 20, h: 20 }),
+  Object.freeze({ id: 'p_plant2', type: 'plant', x: 924, y: 56, w: 20, h: 20 }),
+  Object.freeze({ id: 'p_plant3', type: 'plant', x: 26, y: 612, w: 20, h: 20 }),
+  Object.freeze({ id: 'p_plant4', type: 'plant', x: 924, y: 612, w: 20, h: 20 }),
+  Object.freeze({ id: 'p_plant5', type: 'plant', x: 924, y: 234, w: 20, h: 20 }),
+
+  // Outdoor Courtyard Park props (x = 978..1900)
+  Object.freeze({ id: 'p_pond', type: 'pond', x: 1468, y: 438, w: 144, h: 82 }),
+  Object.freeze({ id: 'p_parkbench', type: 'parkBench', x: 1468, y: 274, w: 92, h: 24 }),
+  Object.freeze({ id: 'p_lantern1', type: 'lantern', x: 1404, y: 272, w: 14, h: 14 }),
+  Object.freeze({ id: 'p_lantern2', type: 'lantern', x: 1068, y: 268, w: 14, h: 14 }),
+  Object.freeze({ id: 'p_tree1', type: 'tree', variant: 'oak', x: 1188, y: 186, w: 24, h: 18 }),
+  Object.freeze({ id: 'p_tree2', type: 'tree', variant: 'blossom', x: 1692, y: 194, w: 24, h: 18 }),
+  Object.freeze({ id: 'p_tree3', type: 'tree', variant: 'oak', x: 1756, y: 492, w: 24, h: 18 }),
+  Object.freeze({ id: 'p_tree4', type: 'tree', variant: 'birch', x: 1154, y: 534, w: 22, h: 16 }),
+  Object.freeze({ id: 'p_bush1', type: 'bush', x: 1054, y: 194, w: 28, h: 16 }),
+  Object.freeze({ id: 'p_bush2', type: 'bush', x: 1824, y: 332, w: 28, h: 16 }),
+  Object.freeze({ id: 'p_bush3', type: 'bush', x: 1304, y: 576, w: 28, h: 16 }),
+]);
+
+// Sittable lounge & park seating spots
+const LOUNGE_SEATS = Object.freeze([
+  Object.freeze({ id: 'sofa_0', label: 'sofa', x: 740, y: 522, facing: 'up', standX: 740, standY: 492 }),
+  Object.freeze({ id: 'sofa_1', label: 'sofa', x: 780, y: 522, facing: 'up', standX: 780, standY: 492 }),
+  Object.freeze({ id: 'bench_0', label: 'bench', x: 138, y: 586, facing: 'up', standX: 138, standY: 556 }),
+  Object.freeze({ id: 'bench_1', label: 'bench', x: 182, y: 586, facing: 'up', standX: 182, standY: 556 }),
+  Object.freeze({ id: 'park_0', label: 'park bench', x: 1448, y: 276, facing: 'down', standX: 1448, standY: 310 }),
+  Object.freeze({ id: 'park_1', label: 'park bench', x: 1488, y: 276, facing: 'down', standX: 1488, standY: 310 }),
 ]);
 
 export const Config = {
   STORAGE_KEY: 'quizbattle.accounts.v1',
-  WORLD: Object.freeze({ width: 960, height: 640, topWall: 42, wallMargin: 10 }),
+  WORLD: Object.freeze({ width: 1920, height: 640, hallWidth: 960, topWall: 42, parkHorizon: 92, wallMargin: 10 }),
   PLAYER: Object.freeze({ speed: 170, radius: 10 }),
-  INTERACT_RANGE: 36,
+  INTERACT_RANGE: 38,
+  DOOR,
+  AVATARS: Object.freeze(['boy', 'girl']),
   COLORS: Object.freeze(['#d9534f', '#e8923a', '#e3b82f', '#6aa84f', '#2fa59a', '#4a86c8', '#8e6bbf', '#d96a9a']),
   BOT_COUNT: 6,
+  WALLS,
   PROPS,
+  LOUNGE_SEATS,
+  LOUNGE_SEAT_BY_ID: Object.freeze(Object.fromEntries(LOUNGE_SEATS.map((s) => [s.id, s]))),
   // Canvas text look (names, table labels).
   LOOK: Object.freeze({
     fontFamily: '"Pixelify Sans", system-ui, sans-serif',
     label: Object.freeze({
-      size: 14,
+      size: 13,
       weight: 400,
       spacing: 0.2,
       padX: 6,
       padY: 3,
-      plateAlpha: 0.86,
+      plateAlpha: 0.90,
       textAlpha: 1,
     }),
   }),
-  // Optional sprites. Missing files fall back to flat shapes in Renderer.
+  // Optional sprites. Missing files fall back to procedural pixel art in Renderer.
   ASSETS: Object.freeze({
     floor_tile: 'assets/floor_tile.png',
     rug: 'assets/rug.png',

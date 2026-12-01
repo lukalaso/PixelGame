@@ -1,9 +1,9 @@
-import { PALETTE, buildColorRamp } from './palette.js';
+import { PALETTE } from './palette.js';
 
-const playerCache = new Map();
 const propCache = new Map();
 const chairCache = new Map();
 const tableCache = new Map();
+const flameCache = new Map();
 
 function makeCanvas(w, h) {
   const c = document.createElement('canvas');
@@ -20,217 +20,87 @@ function px(ctx, x, y, w, h, color) {
 }
 
 /**
- * Generates and caches a 22x28 16-bit RPG-style pixel character sprite.
- * Feet rest at y = 26 (2px margin at bottom for clean alignment).
+ * Baked 3-frame pixel candle flame sprite (8x12) for smooth cozy flicker on sconces, lanterns & tables.
  */
-export function getPlayerSprite(color, facing = 'down', stepFrame = 0, blinking = false, seated = false) {
-  const frame = seated ? 0 : stepFrame;
-  const key = `${color}|${facing}|${frame}|${blinking ? 1 : 0}|${seated ? 1 : 0}`;
-  const cached = playerCache.get(key);
+export function getFlameSprite(tone = 'gold', frame = 0) {
+  const key = `${tone}|${frame}`;
+  const cached = flameCache.get(key);
   if (cached) return cached;
 
-  const { c, ctx } = makeCanvas(22, 28);
-  const ramp = buildColorRamp(color);
-  const { ink, skinBase, skinShadow, skinHi, hairBase, hairHi, bootBase, bootHi, gold } = PALETTE;
+  const palettes = {
+    gold: { outer: '#f28c28', mid: '#ffd35c', core: '#fff9d6' },
+    green: { outer: '#4b9e44', mid: '#97e36b', core: '#f2ffe0' },
+    red: { outer: '#d64538', mid: '#ff8a63', core: '#fff0cf' },
+    slate: { outer: '#614a39', mid: '#8c7058', core: '#c2a78d' },
+  };
+  const pal = palettes[tone] || palettes.gold;
+  const { c, ctx } = makeCanvas(8, 12);
 
-  // Vertical offset when seated (tucked slightly lower)
-  const sy = seated ? 2 : 0;
+  const shift = frame === 1 ? -1 : frame === 2 ? 1 : 0;
+  px(ctx, 2, 6, 4, 4, pal.outer);
+  px(ctx, 3 + shift, 3, 2, 4, pal.outer);
+  px(ctx, 3, 5, 2, 4, pal.mid);
+  px(ctx, 3 + Math.max(0, shift), 4, 1, 2, pal.mid);
+  px(ctx, 3, 6, 2, 2, pal.core);
 
-  // --- Head outline & silhouette (width 12 centered at x=11 -> x=5..16) ---
-  px(ctx, 6, 1 + sy, 10, 1, ink);
-  px(ctx, 5, 2 + sy, 12, 11, ink);
-  px(ctx, 4, 4 + sy, 14, 7, ink);
-
-  // Hair / Hood crown
-  px(ctx, 6, 2 + sy, 10, 4, hairBase);
-  px(ctx, 5, 4 + sy, 12, 4, hairBase);
-  px(ctx, 7, 2 + sy, 7, 2, hairHi);
-  px(ctx, 6, 3 + sy, 2, 1, hairHi);
-
-  // Colored headband / guild ribbon matching player color
-  px(ctx, 5, 6 + sy, 12, 1, ramp.mid);
-  px(ctx, 6, 6 + sy, 10, 1, ramp.base);
-  px(ctx, 10, 6 + sy, 2, 1, gold);
-
-  if (facing === 'up') {
-    // Full back of hair
-    px(ctx, 5, 7 + sy, 12, 5, hairBase);
-    px(ctx, 6, 7 + sy, 10, 2, ramp.dark);
-    px(ctx, 7, 8 + sy, 8, 3, hairBase);
-    px(ctx, 6, 11 + sy, 10, 1, PALETTE.inkSoft);
-  } else if (facing === 'left') {
-    // Face on left side
-    px(ctx, 5, 7 + sy, 7, 5, skinBase);
-    px(ctx, 5, 7 + sy, 3, 2, skinHi);
-    px(ctx, 11, 7 + sy, 6, 5, hairBase);
-    px(ctx, 10, 8 + sy, 2, 3, hairBase);
-    px(ctx, 5, 11 + sy, 6, 1, skinShadow);
-    // Eye
-    if (blinking) {
-      px(ctx, 6, 9 + sy, 3, 1, ink);
-    } else {
-      px(ctx, 7, 8 + sy, 2, 3, ink);
-      px(ctx, 7, 8 + sy, 1, 1, '#ffffff');
-    }
-  } else if (facing === 'right') {
-    // Face on right side
-    px(ctx, 10, 7 + sy, 7, 5, skinBase);
-    px(ctx, 14, 7 + sy, 3, 2, skinHi);
-    px(ctx, 5, 7 + sy, 6, 5, hairBase);
-    px(ctx, 10, 8 + sy, 2, 3, hairBase);
-    px(ctx, 11, 11 + sy, 6, 1, skinShadow);
-    // Eye
-    if (blinking) {
-      px(ctx, 13, 9 + sy, 3, 1, ink);
-    } else {
-      px(ctx, 13, 8 + sy, 2, 3, ink);
-      px(ctx, 14, 8 + sy, 1, 1, '#ffffff');
-    }
-  } else {
-    // Front face ('down')
-    px(ctx, 6, 7 + sy, 10, 5, skinBase);
-    px(ctx, 7, 7 + sy, 8, 2, skinHi);
-    px(ctx, 6, 11 + sy, 10, 1, skinShadow);
-    // Hair sideburns
-    px(ctx, 5, 7 + sy, 1, 4, hairBase);
-    px(ctx, 16, 7 + sy, 1, 4, hairBase);
-    // Subtle cheek blush
-    px(ctx, 6, 10 + sy, 1, 1, '#e89d86');
-    px(ctx, 15, 10 + sy, 1, 1, '#e89d86');
-    // Expressive eyes
-    if (blinking) {
-      px(ctx, 7, 9 + sy, 2, 1, ink);
-      px(ctx, 13, 9 + sy, 2, 1, ink);
-    } else {
-      px(ctx, 7, 8 + sy, 2, 3, ink);
-      px(ctx, 13, 8 + sy, 2, 3, ink);
-      px(ctx, 7, 8 + sy, 1, 1, '#ffffff');
-      px(ctx, 13, 8 + sy, 1, 1, '#ffffff');
-    }
-  }
-
-  // --- Torso / Tunic + Cloak (y = 13..21) ---
-  px(ctx, 5, 13 + sy, 12, 9, ink);
-  px(ctx, 4, 14 + sy, 14, 7, ink);
-
-  // Tunic body with directional shading
-  px(ctx, 6, 13 + sy, 10, 8, ramp.base);
-  px(ctx, 6, 13 + sy, 10, 2, ramp.hi);
-  px(ctx, 6, 19 + sy, 10, 2, ramp.mid);
-
-  if (facing !== 'up') {
-    // Cream tunic collar V
-    px(ctx, 9, 13 + sy, 4, 2, PALETTE.cream);
-    px(ctx, 10, 14 + sy, 2, 2, PALETTE.creamDim);
-  } else {
-    // Back cape fold
-    px(ctx, 7, 14 + sy, 8, 6, ramp.mid);
-    px(ctx, 8, 14 + sy, 6, 2, ramp.base);
-  }
-
-  // Belt & brass buckle
-  px(ctx, 6, 18 + sy, 10, 2, PALETTE.woodDark);
-  if (facing !== 'up') {
-    px(ctx, 10, 18 + sy, 2, 2, gold);
-  }
-
-  // --- Arms (swing opposite legs) ---
-  const leftArmY = frame === 1 ? 15 : frame === 2 ? 13 : 14;
-  const rightArmY = frame === 1 ? 13 : frame === 2 ? 15 : 14;
-  if (facing === 'left') {
-    const armShift = frame === 1 ? -1 : frame === 2 ? 1 : 0;
-    px(ctx, 8 + armShift, 14 + sy, 4, 5, ink);
-    px(ctx, 9 + armShift, 14 + sy, 2, 4, ramp.hi);
-    px(ctx, 9 + armShift, 18 + sy, 2, 1, skinBase);
-  } else if (facing === 'right') {
-    const armShift = frame === 1 ? 1 : frame === 2 ? -1 : 0;
-    px(ctx, 10 + armShift, 14 + sy, 4, 5, ink);
-    px(ctx, 11 + armShift, 14 + sy, 2, 4, ramp.hi);
-    px(ctx, 11 + armShift, 18 + sy, 2, 1, skinBase);
-  } else {
-    // Left arm
-    px(ctx, 4, leftArmY + sy, 2, 5, ramp.mid);
-    px(ctx, 4, leftArmY + sy, 2, 2, ramp.hi);
-    px(ctx, 4, leftArmY + 4 + sy, 2, 2, skinBase);
-    // Right arm
-    px(ctx, 16, rightArmY + sy, 2, 5, ramp.dark);
-    px(ctx, 16, rightArmY + sy, 2, 2, ramp.base);
-    px(ctx, 16, rightArmY + 4 + sy, 2, 2, skinShadow);
-  }
-
-  // --- Boots / Legs (y = 21..26) ---
-  if (seated) {
-    // Tucked seated boots
-    px(ctx, 6, 21 + sy, 4, 3, ink);
-    px(ctx, 12, 21 + sy, 4, 3, ink);
-    px(ctx, 7, 21 + sy, 2, 2, bootHi);
-    px(ctx, 13, 21 + sy, 2, 2, bootBase);
-  } else {
-    const lFootY = frame === 1 ? 21 : 22;
-    const rFootY = frame === 2 ? 21 : 22;
-    // Left boot
-    px(ctx, 6, 21, 4, lFootY - 17, ink);
-    px(ctx, 7, 21, 2, lFootY - 19, ramp.dark);
-    px(ctx, 7, lFootY, 2, 3, bootBase);
-    px(ctx, 7, lFootY, 2, 1, bootHi);
-    // Right boot
-    px(ctx, 12, 21, 4, rFootY - 17, ink);
-    px(ctx, 13, 21, 2, rFootY - 19, ramp.dark);
-    px(ctx, 13, rFootY, 2, 3, bootBase);
-    px(ctx, 13, rFootY, 2, 1, bootHi);
-  }
-
-  playerCache.set(key, c);
+  flameCache.set(key, c);
   return c;
 }
 
 /**
- * Baked pixel-art chair sprite (22x22).
- * dir: 'left' (backrest on left, facing right toward table) | 'right' (backrest on right).
+ * Carved cozy wooden armchair (26x26) with curved backrest, padded cushion & floor shadow.
  */
 export function getChairSprite(dir, state = 'open') {
   const key = `${dir}|${state}`;
   const cached = chairCache.get(key);
   if (cached) return cached;
 
-  const { c, ctx } = makeCanvas(22, 22);
-  const { ink, woodDark, woodMid, woodLight, gold, goldLight } = PALETTE;
+  const { c, ctx } = makeCanvas(26, 26);
+  const { outline, woodDark, woodMid, woodLight, woodHi, gold, goldLight, goldDark } = PALETTE;
 
-  // Drop shadow
-  px(ctx, 4, 18, 14, 3, 'rgba(36, 22, 14, 0.28)');
+  // Soft pixel shadow ellipse
+  px(ctx, 5, 20, 16, 3, 'rgba(32, 18, 10, 0.28)');
+  px(ctx, 7, 23, 12, 1, 'rgba(32, 18, 10, 0.16)');
 
-  // Outer frame
-  const outline = state === 'picked' ? gold : ink;
-  px(ctx, 3, 2, 16, 17, outline);
+  const rim = state === 'picked' ? gold : outline;
 
-  // Wooden legs
-  px(ctx, 4, 15, 3, 3, woodDark);
-  px(ctx, 15, 15, 3, 3, woodDark);
+  // Turned legs
+  px(ctx, 6, 17, 3, 4, outline);
+  px(ctx, 17, 17, 3, 4, outline);
+  px(ctx, 7, 17, 1, 3, woodDark);
+  px(ctx, 18, 17, 1, 3, woodDark);
 
-  // Seat base
-  px(ctx, 4, 4, 14, 12, woodMid);
-  // Cushion palette
-  const cushionBase = state === 'picked' ? gold : state === 'taken' ? '#8b745d' : '#dfcfa7';
-  const cushionHi = state === 'picked' ? goldLight : state === 'taken' ? '#a68d74' : '#f4e7c4';
-  const cushionEdge = state === 'picked' ? PALETTE.goldDark : state === 'taken' ? '#635140' : '#b7a175';
+  // Rounded oak frame
+  px(ctx, 5, 6, 16, 12, rim);
+  px(ctx, 6, 5, 14, 14, rim);
+  px(ctx, 6, 7, 14, 11, woodMid);
+  px(ctx, 7, 16, 12, 2, woodDark);
 
-  px(ctx, 5, 5, 12, 10, cushionBase);
-  px(ctx, 6, 5, 10, 2, cushionHi);
-  px(ctx, 5, 13, 12, 2, cushionEdge);
+  // Velvet cushion
+  const cushionBase = state === 'picked' ? gold : state === 'taken' ? '#8c694b' : '#e0cca0';
+  const cushionHi = state === 'picked' ? goldLight : state === 'taken' ? '#a88160' : '#f9eed0';
+  const cushionEdge = state === 'picked' ? goldDark : state === 'taken' ? '#634730' : '#b89e6d';
 
-  // Backrest post on outer side
-  const bx = dir === 'left' ? 3 : 15;
-  px(ctx, bx, 2, 4, 15, outline);
-  px(ctx, bx + 1, 3, 2, 13, woodLight);
-  px(ctx, bx + 1, 3, 2, 3, PALETTE.woodHi);
+  px(ctx, 7, 7, 12, 9, cushionBase);
+  px(ctx, 8, 7, 10, 2, cushionHi);
+  px(ctx, 7, 14, 12, 2, cushionEdge);
+  px(ctx, 12, 11, 2, 1, cushionEdge);
+
+  // Carved spindle backrest & top finial
+  const bx = dir === 'left' ? 3 : 19;
+  px(ctx, bx, 2, 4, 17, rim);
+  px(ctx, bx + 1, 3, 2, 15, woodLight);
+  px(ctx, bx + 1, 3, 2, 5, woodHi);
+  px(ctx, bx + 1, 14, 2, 3, woodDark);
+  px(ctx, bx + 1, 2, 2, 1, gold);
 
   chairCache.set(key, c);
   return c;
 }
 
 /**
- * Baked pixel-art table sprite (with beveled walnut top, wood grain, corner brass,
- * parchment/inkwells, and front legs). Center indicator lantern is drawn dynamically.
+ * Baked 2.5D library quiz table with inlaid baize cloth, open trivia tomes,
+ * brass inkwells, and center brass candle stand.
  */
 export function getTableSprite(type, inMatch = false) {
   const key = `${type}|${inMatch ? 1 : 0}`;
@@ -239,243 +109,363 @@ export function getTableSprite(type, inMatch = false) {
 
   const w = 60;
   const h = type === '1v1' ? 44 : 76;
-  const pad = 6;
-  const { c, ctx } = makeCanvas(w + pad * 2, h + pad * 2 + 6);
+  const pad = 8;
+  const { c, ctx } = makeCanvas(w + pad * 2, h + pad * 2 + 8);
   const x = pad;
   const y = pad;
-  const { ink, woodDark, woodMid, woodLight, gold, cream, creamDim } = PALETTE;
+  const { outline, woodDark, woodMid, woodLight, woodHi, gold, goldDark, cream, creamDim, crimson } = PALETTE;
 
-  // Soft floor shadow
-  px(ctx, x - 1, y + 6, w + 4, h + 2, 'rgba(36, 22, 14, 0.34)');
+  // Soft floor contact shadow
+  px(ctx, x - 1, y + 7, w + 4, h + 2, 'rgba(32, 18, 10, 0.34)');
+  px(ctx, x + 2, y + h + 8, w - 2, 2, 'rgba(32, 18, 10, 0.16)');
 
-  // Outer silhouette
-  px(ctx, x - 2, y - 2, w + 4, h + 6, ink);
+  // Outer stepped oak outline
+  px(ctx, x, y - 2, w, h + 6, outline);
+  px(ctx, x - 2, y, w + 4, h + 2, outline);
 
-  // Front legs & apron
-  px(ctx, x + 2, y + h - 2, 7, 5, woodDark);
-  px(ctx, x + w - 9, y + h - 2, 7, 5, woodDark);
-  px(ctx, x, y + h - 7, w, 7, '#52321d');
+  // Turned legs & front apron
+  px(ctx, x + 2, y + h - 2, 7, 6, outline);
+  px(ctx, x + 3, y + h - 2, 5, 5, woodDark);
+  px(ctx, x + w - 9, y + h - 2, 7, 6, outline);
+  px(ctx, x + w - 8, y + h - 2, 5, 5, woodDark);
+  px(ctx, x, y + h - 7, w, 7, '#54331e');
   px(ctx, x + 2, y + h - 5, w - 4, 2, '#3d2414');
+  px(ctx, x + 6, y + h - 4, 2, 2, gold);
+  px(ctx, x + w - 8, y + h - 4, 2, 2, gold);
 
-  // Main tabletop surface
-  const topBase = inMatch ? '#8c3f31' : '#8d5d38';
-  const topHi = inMatch ? '#ae5443' : '#ad774b';
-  const topMid = inMatch ? '#733226' : '#744929';
-  px(ctx, x, y, w, h - 6, topBase);
-  px(ctx, x + 2, y + 1, w - 4, 3, topHi);
-  px(ctx, x, y + h - 9, w, 3, topMid);
+  // Beveled walnut rim
+  px(ctx, x, y, w, h - 6, '#7e5232');
+  px(ctx, x + 2, y, w - 4, 2, woodHi);
+  px(ctx, x, y + h - 9, w, 3, woodDark);
+  px(ctx, x + 2, y + 2, w - 4, h - 11, woodMid);
 
-  // Beveled inner trim border
-  px(ctx, x + 3, y + 4, w - 6, 1, topMid);
-  px(ctx, x + 3, y + h - 10, w - 6, 1, topHi);
-  px(ctx, x + 3, y + 4, 1, h - 14, topMid);
-  px(ctx, x + w - 4, y + 4, 1, h - 14, topMid);
+  // Inlaid baize felt
+  const feltBase = inMatch ? '#7b2c27' : type === '1v1' ? '#365f3d' : '#2d4969';
+  const feltHi = inMatch ? '#933932' : type === '1v1' ? '#487a50' : '#3d628a';
+  const feltEdge = inMatch ? '#591e1a' : type === '1v1' ? '#26472c' : '#20354d';
 
-  // Subtle woodgrain streaks
-  ctx.fillStyle = 'rgba(54, 30, 14, 0.22)';
-  for (let gy = y + 8; gy < y + h - 12; gy += 6) {
-    ctx.fillRect(x + 7 + ((gy * 3) % 11), gy, 16, 1);
-    ctx.fillRect(x + 30 + ((gy * 5) % 9), gy + 2, 14, 1);
-  }
+  px(ctx, x + 5, y + 5, w - 10, h - 16, goldDark);
+  px(ctx, x + 6, y + 6, w - 12, h - 18, feltBase);
+  px(ctx, x + 7, y + 7, w - 14, 2, feltHi);
+  px(ctx, x + 7, y + h - 14, w - 14, 2, feltEdge);
 
   // Brass corner brackets
-  for (const [cx, cy] of [[x + 1, y + 1], [x + w - 5, y + 1], [x + 1, y + h - 11], [x + w - 5, y + h - 11]]) {
+  for (const [cx, cy] of [
+    [x + 1, y + 1],
+    [x + w - 5, y + 1],
+    [x + 1, y + h - 11],
+    [x + w - 5, y + h - 11],
+  ]) {
     px(ctx, cx, cy, 4, 4, gold);
-    px(ctx, cx + 1, cy + 1, 2, 2, PALETTE.goldDark);
+    px(ctx, cx + 1, cy + 1, 2, 2, goldDark);
   }
 
-  // Miniature quiz parchment cards & inkwells near seat positions
-  const seatYs = type === '1v1' ? [y + h / 2 - 4] : [y + 13, y + h - 22];
+  // Open illustrated trivia books at each seat
+  const seatYs = type === '1v1' ? [y + Math.round((h - 6) / 2)] : [y + 13, y + h - 22];
   for (const sy of seatYs) {
-    // Left seat parchment
-    px(ctx, x + 6, sy - 4, 9, 7, ink);
-    px(ctx, x + 7, sy - 3, 7, 5, cream);
-    px(ctx, x + 8, sy - 2, 4, 1, creamDim);
-    px(ctx, x + 8, sy, 5, 1, creamDim);
-    // Right seat parchment
-    px(ctx, x + w - 15, sy - 4, 9, 7, ink);
-    px(ctx, x + w - 14, sy - 3, 7, 5, cream);
-    px(ctx, x + w - 13, sy - 2, 4, 1, creamDim);
-    px(ctx, x + w - 13, sy, 5, 1, creamDim);
+    px(ctx, x + 7, sy - 4, 11, 8, outline);
+    px(ctx, x + 8, sy - 3, 4, 6, cream);
+    px(ctx, x + 13, sy - 3, 4, 6, cream);
+    px(ctx, x + 12, sy - 3, 1, 6, creamDim);
+    px(ctx, x + 9, sy - 1, 2, 1, woodMid);
+    px(ctx, x + 9, sy + 1, 2, 1, woodMid);
+    px(ctx, x + 14, sy - 1, 2, 1, woodMid);
+    px(ctx, x + 15, sy + 2, 1, 3, crimson);
+
+    px(ctx, x + w - 18, sy - 4, 11, 8, outline);
+    px(ctx, x + w - 17, sy - 3, 4, 6, cream);
+    px(ctx, x + w - 12, sy - 3, 4, 6, cream);
+    px(ctx, x + w - 13, sy - 3, 1, 6, creamDim);
+    px(ctx, x + w - 16, sy - 1, 2, 1, woodMid);
+    px(ctx, x + w - 11, sy - 1, 2, 1, woodMid);
+    px(ctx, x + w - 11, sy + 1, 2, 1, woodMid);
   }
 
-  // Center brass pedestal plate for status lantern
+  // Center brass candle stand
   const midX = x + Math.round(w / 2);
   const midY = y + Math.round((h - 6) / 2);
-  px(ctx, midX - 9, midY - 7, 18, 14, ink);
-  px(ctx, midX - 8, midY - 6, 16, 12, woodDark);
-  px(ctx, midX - 7, midY - 5, 14, 10, '#302016');
+  px(ctx, midX - 5, midY - 3, 10, 7, outline);
+  px(ctx, midX - 4, midY - 2, 8, 5, goldDark);
+  px(ctx, midX - 3, midY - 2, 6, 3, gold);
+  px(ctx, midX - 2, midY - 6, 4, 5, outline);
+  px(ctx, midX - 1, midY - 5, 2, 4, cream);
 
   tableCache.set(key, { canvas: c, pad });
   return tableCache.get(key);
 }
 
 /**
- * Baked detailed pixel-art props (bookshelf, sofa, bench, plant frame 0/1).
+ * Handcrafted indoor & courtyard furniture props.
  */
 export function getPropSprite(type, swayFrame = 0) {
   const key = type === 'plant' ? `${type}|${swayFrame}` : type;
   const cached = propCache.get(key);
   if (cached) return cached;
 
+  const { outline, woodDark, woodMid, woodLight, woodHi, crimson, crimsonHi, crimsonDark, gold, goldLight, cream, creamLight } = PALETTE;
+
   if (type === 'bookshelf') {
-    const w = 72;
-    const h = 36;
+    const w = 78;
+    const h = 42;
     const { c, ctx } = makeCanvas(w, h);
-    const { ink, woodDark, woodMid, woodLight, gold, cream } = PALETTE;
-    // Drop shadow
-    px(ctx, 2, 31, w - 4, 4, 'rgba(36, 22, 14, 0.3)');
-    // Frame
-    px(ctx, 0, 6, w, 28, ink);
-    px(ctx, 2, 7, w - 4, 25, woodMid);
-    px(ctx, 2, 7, w - 4, 2, woodLight); // crown molding
-    // Two shelf alcoves
-    px(ctx, 5, 11, w - 10, 9, '#372113');
-    px(ctx, 5, 22, w - 10, 9, '#372113');
+    px(ctx, 3, 37, w - 6, 4, 'rgba(32, 18, 10, 0.32)');
+    px(ctx, 1, 6, w - 2, 32, outline);
+    px(ctx, 2, 7, w - 4, 30, woodMid);
+    px(ctx, 2, 7, w - 4, 3, woodLight);
+    px(ctx, 3, 7, w - 6, 1, woodHi);
+    px(ctx, 3, 10, 3, 25, woodLight);
+    px(ctx, w - 6, 10, 3, 25, woodLight);
 
-    // Diverse colorful books + leaning books + scroll
+    px(ctx, 6, 12, w - 12, 10, '#331d11');
+    px(ctx, 6, 25, w - 12, 10, '#331d11');
+
     const spines = ['#c94c44', '#e8923a', '#e3b82f', '#5d9b47', '#4a86c8', '#8e6bbf', '#38998f'];
-    for (let bx = 6, idx = 0; bx < w - 12; bx += 5, idx++) {
-      const h1 = 6 + ((idx * 3) % 3);
-      px(ctx, bx, 11 + (9 - h1), 4, h1, spines[idx % spines.length]);
-      px(ctx, bx, 11 + (9 - h1), 1, h1, 'rgba(255,255,255,0.2)');
-      px(ctx, bx + 1, 14, 2, 1, gold);
+    for (let bx = 7, idx = 0; bx < w - 12; bx += 5, idx++) {
+      const h1 = 6 + ((idx * 3) % 4);
+      px(ctx, bx, 12 + (10 - h1), 4, h1, spines[idx % spines.length]);
+      px(ctx, bx, 12 + (10 - h1), 1, h1, 'rgba(255,255,255,0.22)');
+      px(ctx, bx + 1, 15, 2, 1, gold);
 
-      if (idx === 5) {
-        // Rolled scroll on lower shelf
-        px(ctx, bx, 27, 8, 3, cream);
-        px(ctx, bx + 3, 27, 2, 3, '#c4503a');
-        bx += 4;
+      if (idx === 4) {
+        px(ctx, bx, 31, 9, 3, cream);
+        px(ctx, bx + 4, 31, 2, 3, crimson);
+        px(ctx, bx + 1, 27, 7, 3, cream);
+        px(ctx, bx + 4, 27, 2, 3, gold);
+        bx += 5;
       } else {
-        const h2 = 6 + ((idx * 5 + 1) % 3);
-        px(ctx, bx, 22 + (9 - h2), 4, h2, spines[(idx + 3) % spines.length]);
-        px(ctx, bx + 1, 26, 2, 1, 'rgba(255,255,255,0.25)');
+        const h2 = 6 + ((idx * 5 + 1) % 4);
+        px(ctx, bx, 25 + (10 - h2), 4, h2, spines[(idx + 3) % spines.length]);
+        px(ctx, bx + 1, 29, 2, 1, 'rgba(255,255,255,0.25)');
       }
     }
 
-    // Top shelf props: stack of books, brass globe, tiny candle
-    px(ctx, 8, 2, 13, 5, ink);
-    px(ctx, 9, 3, 11, 2, '#4a86c8');
-    px(ctx, 10, 5, 10, 2, '#c94c44');
+    // Top shelf collectibles: stacked tomes, glowing candle, brass globe & trailing ivy
+    px(ctx, 8, 2, 15, 5, outline);
+    px(ctx, 9, 3, 13, 2, '#4a86c8');
+    px(ctx, 10, 5, 11, 2, '#c94c44');
 
-    // Brass globe on right
-    px(ctx, w - 20, 0, 9, 8, ink);
-    px(ctx, w - 19, 1, 7, 5, '#4a86c8');
-    px(ctx, w - 18, 2, 3, 3, '#6aa84f');
-    px(ctx, w - 17, 6, 3, 2, gold);
+    px(ctx, w - 22, 0, 11, 8, outline);
+    px(ctx, w - 21, 1, 9, 5, '#4a86c8');
+    px(ctx, w - 20, 2, 4, 3, '#6aa84f');
+    px(ctx, w - 18, 6, 3, 2, gold);
 
-    // Small candlestick
-    px(ctx, 34, 2, 4, 5, ink);
-    px(ctx, 35, 4, 2, 3, gold);
-    px(ctx, 35, 2, 2, 2, '#ffe994');
+    // Trailing green ivy vine on right top corner
+    px(ctx, w - 10, 4, 6, 5, PALETTE.sageDark);
+    px(ctx, w - 9, 5, 4, 4, PALETTE.sage);
+    px(ctx, w - 8, 9, 3, 5, PALETTE.sageHi);
 
-    propCache.set(key, { canvas: c, ox: w / 2, oy: 24 });
+    px(ctx, 37, 1, 4, 6, outline);
+    px(ctx, 38, 4, 2, 3, gold);
+    px(ctx, 38, 2, 2, 2, '#ffe994');
+
+    propCache.set(key, { canvas: c, ox: w / 2, oy: 26 });
+    return propCache.get(key);
+  }
+
+  if (type === 'coffeeTable') {
+    const w = 50;
+    const h = 28;
+    const { c, ctx } = makeCanvas(w, h);
+    // Floor shadow
+    px(ctx, 4, 20, w - 8, 6, 'rgba(32, 18, 10, 0.30)');
+    // Oak frame
+    px(ctx, 2, 2, w - 4, 20, outline);
+    px(ctx, 1, 4, w - 2, 16, outline);
+    px(ctx, 3, 4, w - 6, 15, woodMid);
+    px(ctx, 4, 4, w - 8, 2, woodHi);
+    px(ctx, 4, 17, w - 8, 3, woodDark);
+    // Cream lace runner & tray
+    px(ctx, 16, 6, 18, 11, cream);
+    px(ctx, 17, 7, 16, 9, creamLight);
+    // Two cozy porcelain teacups & cookie plate
+    px(ctx, 8, 8, 6, 6, outline);
+    px(ctx, 9, 9, 4, 4, creamLight);
+    px(ctx, 10, 10, 2, 2, '#9e5c34');
+    px(ctx, 36, 8, 6, 6, outline);
+    px(ctx, 37, 9, 4, 4, creamLight);
+    px(ctx, 38, 10, 2, 2, '#9e5c34');
+    // Tiny open storybook on runner
+    px(ctx, 19, 8, 12, 7, outline);
+    px(ctx, 20, 9, 4, 5, creamLight);
+    px(ctx, 26, 9, 4, 5, creamLight);
+    px(ctx, 24, 9, 2, 5, PALETTE.creamDim);
+    // Legs
+    px(ctx, 5, 21, 5, 4, woodDark);
+    px(ctx, w - 10, 21, 5, 4, woodDark);
+
+    propCache.set(key, { canvas: c, ox: w / 2, oy: 14 });
     return propCache.get(key);
   }
 
   if (type === 'sofa') {
-    const w = 102;
-    const h = 38;
+    const w = 110;
+    const h = 44;
     const { c, ctx } = makeCanvas(w, h);
-    const { ink, woodDark, woodMid, woodLight, crimson, crimsonHi, crimsonDark, gold, cream } = PALETTE;
+    // Soft shadow
+    px(ctx, 2, 33, w - 4, 7, 'rgba(32, 18, 10, 0.32)');
+    // Silhouette
+    px(ctx, 2, 3, w - 4, 33, outline);
+    px(ctx, 1, 5, w - 2, 29, outline);
+    // Scrolled mahogany frame & armrests
+    px(ctx, 3, 5, w - 6, 29, woodMid);
+    px(ctx, 3, 5, 8, 27, woodLight);
+    px(ctx, 4, 6, 6, 2, woodHi);
+    px(ctx, w - 11, 5, 8, 27, woodLight);
+    px(ctx, w - 10, 6, 6, 2, woodHi);
+    px(ctx, 6, 34, 6, 4, woodDark);
+    px(ctx, w - 12, 34, 6, 4, woodDark);
 
-    // Shadow
-    px(ctx, 1, 31, w - 2, 6, 'rgba(36, 22, 14, 0.34)');
-    // Main outline
-    px(ctx, 1, 3, w - 2, 30, ink);
-    // Mahogany armrests & feet
-    px(ctx, 3, 5, w - 6, 26, woodMid);
-    px(ctx, 3, 5, 7, 25, woodLight);
-    px(ctx, w - 10, 5, 7, 25, woodLight);
-    px(ctx, 5, 31, 6, 3, woodDark);
-    px(ctx, w - 11, 31, 6, 3, woodDark);
+    // Cushions (north-facing plush velvet Chesterfield)
+    px(ctx, 11, 7, w - 22, 24, crimsonDark);
+    const cw = Math.floor((w - 26) / 2);
+    px(ctx, 12, 8, cw, 14, crimson);
+    px(ctx, 12, 8, cw, 3, crimsonHi);
+    px(ctx, 14 + cw, 8, cw, 14, crimson);
+    px(ctx, 14 + cw, 8, cw, 3, crimsonHi);
 
-    // Seat cushions
-    px(ctx, 10, 7, w - 20, 22, crimsonDark);
-    const cw = Math.floor((w - 24) / 2);
-    px(ctx, 11, 8, cw, 13, crimson);
-    px(ctx, 11, 8, cw, 3, crimsonHi);
-    px(ctx, 13 + cw, 8, cw, 13, crimson);
-    px(ctx, 13 + cw, 8, cw, 3, crimsonHi);
-
-    // Tufted backrest along bottom (since lounge faces up toward room)
-    px(ctx, 10, 21, w - 20, 7, crimsonDark);
-    px(ctx, 12, 22, w - 24, 3, crimson);
-    // Tuft buttons
-    for (let tx = 20; tx < w - 20; tx += 14) {
-      px(ctx, tx, 23, 2, 2, ink);
+    // Tufted lower backrest along south edge
+    px(ctx, 11, 22, w - 22, 9, crimsonDark);
+    px(ctx, 13, 23, w - 26, 5, crimson);
+    px(ctx, 13, 23, w - 26, 1, crimsonHi);
+    for (let tx = 21; tx < w - 21; tx += 14) {
+      px(ctx, tx, 25, 2, 2, outline);
     }
 
     // Gold & cream throw pillows
-    px(ctx, 12, 10, 11, 9, ink);
-    px(ctx, 13, 11, 9, 7, gold);
-    px(ctx, 14, 11, 7, 2, PALETTE.goldLight);
+    px(ctx, 14, 10, 12, 10, outline);
+    px(ctx, 15, 11, 10, 8, gold);
+    px(ctx, 16, 11, 8, 2, goldLight);
+    px(ctx, 19, 14, 2, 2, crimson);
 
-    px(ctx, w - 24, 11, 11, 8, ink);
-    px(ctx, w - 23, 12, 9, 6, cream);
-    px(ctx, w - 22, 12, 7, 2, PALETTE.creamLight);
+    px(ctx, w - 26, 11, 12, 9, outline);
+    px(ctx, w - 25, 12, 10, 7, cream);
+    px(ctx, w - 24, 12, 8, 2, creamLight);
+    px(ctx, w - 21, 15, 2, 2, gold);
 
-    propCache.set(key, { canvas: c, ox: w / 2, oy: 18 });
+    propCache.set(key, { canvas: c, ox: w / 2, oy: 20 });
+    return propCache.get(key);
+  }
+
+  if (type === 'lamp') {
+    const w = 22;
+    const h = 38;
+    const { c, ctx } = makeCanvas(w, h);
+    px(ctx, 5, 31, 12, 4, 'rgba(32, 18, 10, 0.30)');
+    px(ctx, 6, 28, 10, 5, outline);
+    px(ctx, 7, 29, 8, 3, PALETTE.goldDark);
+    px(ctx, 9, 12, 4, 17, outline);
+    px(ctx, 10, 13, 2, 15, gold);
+    // Warm pleated fabric shade
+    px(ctx, 3, 2, 16, 11, outline);
+    px(ctx, 4, 3, 14, 9, '#ffe394');
+    px(ctx, 6, 4, 10, 5, '#fff9df');
+    px(ctx, 4, 11, 14, 1, PALETTE.goldDark);
+    propCache.set(key, { canvas: c, ox: w / 2, oy: 29 });
+    return propCache.get(key);
+  }
+
+  if (type === 'lantern') {
+    const w = 20;
+    const h = 38;
+    const { c, ctx } = makeCanvas(w, h);
+    px(ctx, 5, 32, 10, 4, 'rgba(24, 36, 18, 0.30)');
+    // Wrought-iron post
+    px(ctx, 6, 29, 8, 5, outline);
+    px(ctx, 7, 30, 6, 3, '#3c4047');
+    px(ctx, 8, 13, 4, 17, outline);
+    px(ctx, 9, 14, 2, 15, '#59606b');
+    // Lantern cap & glass
+    px(ctx, 4, 3, 12, 11, outline);
+    px(ctx, 6, 1, 8, 3, outline);
+    px(ctx, 7, 2, 6, 2, '#59606b');
+    px(ctx, 5, 5, 10, 8, '#ffd976');
+    px(ctx, 7, 6, 6, 5, '#fff9d8');
+    propCache.set(key, { canvas: c, ox: w / 2, oy: 30 });
+    return propCache.get(key);
+  }
+
+  if (type === 'parkBench') {
+    const w = 92;
+    const h = 36;
+    const { c, ctx } = makeCanvas(w, h);
+    px(ctx, 3, 28, w - 6, 5, 'rgba(24, 40, 18, 0.28)');
+    // Backrest along north edge (south-facing bench overlooking pond!)
+    px(ctx, 2, 2, w - 4, 12, outline);
+    px(ctx, 4, 4, w - 8, 4, woodLight);
+    px(ctx, 5, 4, w - 10, 1, woodHi);
+    px(ctx, 4, 9, w - 8, 4, woodMid);
+    // Wrought iron armrests & scroll legs
+    px(ctx, 2, 11, 6, 18, outline);
+    px(ctx, 3, 12, 4, 15, '#4c5259');
+    px(ctx, w - 8, 11, 6, 18, outline);
+    px(ctx, w - 7, 12, 4, 15, '#4c5259');
+    // Slatted seat planks
+    px(ctx, 7, 14, w - 14, 13, outline);
+    px(ctx, 8, 15, w - 16, 5, woodLight);
+    px(ctx, 9, 15, w - 18, 2, woodHi);
+    px(ctx, 8, 21, w - 16, 4, woodMid);
+    // Tiny fallen pink cherry blossom petals on bench corner
+    px(ctx, 16, 17, 2, 2, PALETTE.blossomHi);
+    px(ctx, 20, 22, 2, 1, PALETTE.blossomMid);
+
+    propCache.set(key, { canvas: c, ox: w / 2, oy: 19 });
     return propCache.get(key);
   }
 
   if (type === 'bench') {
-    const w = 86;
-    const h = 32;
+    const w = 90;
+    const h = 34;
     const { c, ctx } = makeCanvas(w, h);
-    const { ink, woodDark, woodMid, woodLight, woodHi } = PALETTE;
-
-    px(ctx, 2, 25, w - 4, 5, 'rgba(36, 22, 14, 0.3)');
-    px(ctx, 1, 2, w - 2, 25, ink);
-    px(ctx, 3, 4, w - 6, 21, woodMid);
-    // Slatted plank seat
-    px(ctx, 5, 5, w - 10, 6, woodLight);
+    px(ctx, 2, 26, w - 4, 5, 'rgba(32, 18, 10, 0.30)');
+    px(ctx, 1, 2, w - 2, 26, outline);
+    px(ctx, 3, 4, w - 6, 22, woodMid);
+    px(ctx, 5, 5, w - 10, 7, woodLight);
     px(ctx, 6, 5, w - 12, 2, woodHi);
-    px(ctx, 5, 12, w - 10, 6, woodLight);
-    px(ctx, 6, 12, w - 12, 2, woodHi);
-    // Woven center runner
-    px(ctx, 25, 5, 36, 13, '#5c7c4e');
-    px(ctx, 27, 6, 32, 11, '#719660');
-    px(ctx, 28, 7, 30, 1, PALETTE.gold);
-    px(ctx, 28, 15, 30, 1, PALETTE.gold);
-    // Lower apron & legs
-    px(ctx, 5, 19, w - 10, 5, woodDark);
-    px(ctx, 6, 24, 6, 3, woodDark);
-    px(ctx, w - 12, 24, 6, 3, woodDark);
+    px(ctx, 5, 13, w - 10, 6, woodLight);
+    px(ctx, 6, 13, w - 12, 2, woodHi);
+    // Woven emerald tapestry cushion
+    px(ctx, 26, 5, 38, 14, '#4c7042');
+    px(ctx, 28, 6, 34, 12, '#628a54');
+    px(ctx, 29, 7, 32, 1, gold);
+    px(ctx, 29, 16, 32, 1, gold);
+    // Open study book on left end
+    px(ctx, 10, 7, 11, 8, outline);
+    px(ctx, 11, 8, 4, 6, cream);
+    px(ctx, 16, 8, 4, 6, cream);
+    px(ctx, 5, 20, w - 10, 5, woodDark);
+    px(ctx, 6, 25, 6, 4, woodDark);
+    px(ctx, w - 12, 25, 6, 4, woodDark);
 
-    propCache.set(key, { canvas: c, ox: w / 2, oy: 15 });
+    propCache.set(key, { canvas: c, ox: w / 2, oy: 16 });
     return propCache.get(key);
   }
 
-  // Potted plant (26x30) with gentle 1px sway on frame 1
-  const w = 26;
-  const h = 30;
+  // Potted indoor fern / plant with gentle 3-frame sway
+  const w = 28;
+  const h = 34;
   const { c, ctx } = makeCanvas(w, h);
-  const { ink, sage, sageHi, sageDark, gold, creamLight } = PALETTE;
-  const sw = swayFrame === 1 ? 1 : 0;
+  const { sage, sageHi, sageDark } = PALETTE;
+  const sw = swayFrame === 1 ? 1 : swayFrame === 2 ? -1 : 0;
 
-  // Shadow
-  px(ctx, 5, 23, 16, 5, 'rgba(36, 22, 14, 0.3)');
-  // Terracotta pot
-  px(ctx, 6, 15, 14, 11, ink);
-  px(ctx, 7, 17, 12, 8, '#a84b36');
-  px(ctx, 8, 18, 4, 6, '#c45f46');
-  px(ctx, 6, 15, 14, 3, '#cf6a50');
-  px(ctx, 7, 15, 12, 1, '#e68b73');
+  px(ctx, 6, 27, 16, 4, 'rgba(32, 18, 10, 0.28)');
+  px(ctx, 7, 18, 14, 12, outline);
+  px(ctx, 8, 20, 12, 9, '#a64a35');
+  px(ctx, 9, 21, 4, 7, '#c76148');
+  px(ctx, 6, 17, 16, 4, outline);
+  px(ctx, 7, 18, 14, 2, '#d87055');
+  px(ctx, 8, 18, 12, 1, '#ee947c');
 
-  // Rich layered foliage
-  px(ctx, 3 + sw, 4, 20, 13, ink);
-  px(ctx, 5 + sw, 2, 16, 13, ink);
-  px(ctx, 4 + sw, 6, 18, 9, sageDark);
-  px(ctx, 6 + sw, 4, 14, 10, sage);
-  px(ctx, 7 + sw, 3, 11, 6, sageHi);
-  px(ctx, 9 + sw, 3, 5, 3, '#a7de88');
+  px(ctx, 3 + sw, 6, 22, 12, outline);
+  px(ctx, 6 + sw, 2, 16, 14, outline);
+  px(ctx, 4 + sw, 7, 20, 9, sageDark);
+  px(ctx, 6 + sw, 4, 16, 11, sage);
+  px(ctx, 8 + sw, 3, 11, 6, sageHi);
+  px(ctx, 10 + sw, 3, 5, 3, '#b5e895');
 
-  // Tiny blossoms
-  px(ctx, 7 + sw, 8, 2, 2, gold);
-  px(ctx, 16 + sw, 7, 2, 2, creamLight);
-  px(ctx, 12 + sw, 11, 2, 2, gold);
+  px(ctx, 7 + sw, 10, 2, 2, gold);
+  px(ctx, 18 + sw, 8, 2, 2, creamLight);
+  px(ctx, 13 + sw, 12, 2, 2, gold);
 
-  propCache.set(key, { canvas: c, ox: w / 2, oy: 18 });
+  propCache.set(key, { canvas: c, ox: w / 2, oy: 20 });
   return propCache.get(key);
 }

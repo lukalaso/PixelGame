@@ -2,12 +2,12 @@ import { Config } from '../shared/config.js';
 import { Physics } from '../shared/physics.js';
 
 function directionFromDelta(dx, dy, fallback) {
-  if (Math.abs(dx) < 0.05 && Math.abs(dy) < 0.05) return fallback;
+  if (Math.hypot(dx, dy) < 0.8) return fallback;
   if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? 'right' : 'left';
   return dy >= 0 ? 'down' : 'up';
 }
 
-/** Client-side model of the lobby. No drawing, no DOM. */
+/** Client-side model of the lobby & courtyard park. No drawing, no DOM. */
 export class World {
   constructor() {
     this.onStep = null;
@@ -17,7 +17,18 @@ export class World {
   clear() {
     this.active = false;
     this.playerId = null;
-    this.me = { x: 0, y: 0, name: '', color: Config.COLORS[0], facing: 'down', walkPhase: 0, seated: false };
+    this.me = {
+      x: 0,
+      y: 0,
+      name: '',
+      color: Config.COLORS[0],
+      avatar: Config.AVATARS[0],
+      facing: 'down',
+      walkPhase: 0,
+      seated: false,
+      loungeId: null,
+      walking: false,
+    };
     this.vx = 0;
     this.vy = 0;
     this._stepDist = 0;
@@ -25,12 +36,12 @@ export class World {
     this.tables = new Map(
       Config.TABLES.map((t) => [t.id, { seats: t.seats.map(() => null), inMatch: false, hostId: null, settings: null }]),
     );
-    this.mySeat = null; // {tableId, seat} | null
+    this.mySeat = null;   // {tableId, seat} | null
+    this.myLounge = null; // string loungeId | null
     this.moved = false;
   }
 
   start(playerId, spawn) {
-    // Preserve current remotes from title-screen live tour until snapshot syncs.
     const existingRemotes = this.remotes;
     const existingTables = this.tables;
     this.clear();
@@ -42,14 +53,31 @@ export class World {
     this.me.y = spawn.y;
   }
 
-  setSelf({ displayName, color }) {
+  setSelf({ displayName, color, avatar }) {
     this.me.name = displayName;
     this.me.color = color;
+    if (avatar) this.me.avatar = avatar;
   }
 
   setPosition(x, y) {
     this.me.x = x;
     this.me.y = y;
+  }
+
+  applyLounge(loungeId) {
+    this.myLounge = loungeId || null;
+    this.me.loungeId = this.myLounge;
+    const seat = this.myLounge ? Config.LOUNGE_SEAT_BY_ID[this.myLounge] : null;
+    if (seat) {
+      this.me.x = seat.x;
+      this.me.y = seat.y;
+      this.me.facing = seat.facing;
+      this.me.seated = true;
+      this.me.walking = false;
+      this.me.walkPhase = 0;
+    } else if (!this.mySeat) {
+      this.me.seated = false;
+    }
   }
 
   /** Snapshots are deltas (only changed players + removed ids) except the first one (full). */
@@ -58,25 +86,48 @@ export class World {
     for (const p of players) {
       if (p.id === this.playerId) continue;
       seen.add(p.id);
+      const loungeSeat = p.loungeId ? Config.LOUNGE_SEAT_BY_ID[p.loungeId] : null;
       const r = this.remotes.get(p.id);
       if (!r) {
         this.remotes.set(p.id, {
           ...p,
+          avatar: p.avatar || Config.AVATARS[0],
           tx: p.x,
           ty: p.y,
-          facing: 'down',
+          facing: loungeSeat ? loungeSeat.facing : 'down',
           seatFacing: null,
           walkPhase: 0,
+          walking: false,
+          moveHold: 0,
         });
       } else {
-        const facing = p.seated && r.seatFacing
-          ? r.seatFacing
-          : directionFromDelta(p.x - r.tx, p.y - r.ty, r.facing);
-        Object.assign(r, { name: p.name, color: p.color, seated: p.seated, tx: p.x, ty: p.y, facing });
-        if (p.seated) {
+        const jumped = Math.hypot(p.x - r.tx, p.y - r.ty) > 48;
+        const moved = Math.hypot(p.x - r.tx, p.y - r.ty) > 0.6;
+        const facing = loungeSeat
+          ? loungeSeat.facing
+          : p.seated && r.seatFacing
+            ? r.seatFacing
+            : moved
+              ? directionFromDelta(p.x - r.tx, p.y - r.ty, r.facing)
+              : r.facing;
+        Object.assign(r, {
+          name: p.name,
+          color: p.color,
+          avatar: p.avatar || r.avatar || Config.AVATARS[0],
+          seated: p.seated,
+          loungeId: p.loungeId || null,
+          tx: p.x,
+          ty: p.y,
+          facing,
+        });
+        if (p.seated || jumped) {
           r.x = p.x;
           r.y = p.y;
           r.walkPhase = 0;
+          r.walking = false;
+          r.moveHold = 0;
+        } else if (moved) {
+          r.moveHold = 0.16;
         }
       }
     }
@@ -90,7 +141,7 @@ export class World {
 
   applyTables(list) {
     this.mySeat = null;
-    this.me.seated = false;
+    this.me.seated = !!this.myLounge;
     for (const r of this.remotes.values()) r.seatFacing = null;
 
     for (const t of list) {
@@ -103,8 +154,11 @@ export class World {
         const faceTowardTable = cfg.seats[seatIdx].x < cfg.x ? 'right' : 'left';
         if (pid === this.playerId) {
           this.mySeat = { tableId: t.id, seat: seatIdx };
+          this.myLounge = null;
+          this.me.loungeId = null;
           this.me.facing = faceTowardTable;
           this.me.seated = true;
+          this.me.walking = false;
           this.me.walkPhase = 0;
         } else {
           const r = this.remotes.get(pid);
@@ -112,7 +166,9 @@ export class World {
             r.seatFacing = faceTowardTable;
             r.facing = faceTowardTable;
             r.seated = true;
+            r.walking = false;
             r.walkPhase = 0;
+            r.moveHold = 0;
           }
         }
       });
@@ -124,8 +180,8 @@ export class World {
     return this.mySeat ? this.tables.get(this.mySeat.tableId) : null;
   }
 
-  update(dt, axis) {
-    if (this.active && this.mySeat === null && (axis.x || axis.y)) {
+  update(dt, axis, lockPlayer = false) {
+    if (!lockPlayer && this.active && this.mySeat === null && this.myLounge === null && (axis.x || axis.y)) {
       const step = Config.PLAYER.speed * dt;
       const prevX = this.me.x;
       const prevY = this.me.y;
@@ -139,41 +195,53 @@ export class World {
         this.me.y = next.y;
         this.vx = dx / Math.max(dt, 0.001);
         this.vy = dy / Math.max(dt, 0.001);
-        this.me.walkPhase += dist * 0.14;
+        this.me.walking = true;
+        this.me.walkPhase += dist;
         this._stepDist += dist;
-        if (this._stepDist >= 24) {
-          this._stepDist = 0;
+        if (this._stepDist >= 44) {
+          this._stepDist -= 44;
           if (this.onStep) this.onStep(next.x, next.y, axis.x, axis.y);
         }
         this.moved = true;
       } else {
         this.vx = 0;
         this.vy = 0;
+        this.me.walking = false;
         this.me.walkPhase = 0;
       }
-    } else {
+    } else if (!lockPlayer) {
       this.vx = 0;
       this.vy = 0;
+      this.me.walking = false;
       this.me.walkPhase = 0;
       this._stepDist = 0;
     }
 
-    const k = 1 - Math.exp(-14 * dt); // frame-rate-independent smoothing
+    const k = 1 - Math.exp(-12 * dt);
     for (const r of this.remotes.values()) {
       if (r.seated && r.seatFacing) r.facing = r.seatFacing;
+      if (r.moveHold > 0) r.moveHold = Math.max(0, r.moveHold - dt);
       const dx = r.tx - r.x;
       const dy = r.ty - r.y;
       const dist = Math.hypot(dx, dy);
-      if (dist < 0.25 || r.seated) {
+      if (r.seated) {
         r.x = r.tx;
         r.y = r.ty;
+        r.walking = false;
+        r.walkPhase = 0;
+      } else if (dist < 0.25 && r.moveHold <= 0) {
+        r.x = r.tx;
+        r.y = r.ty;
+        r.walking = false;
         r.walkPhase = 0;
       } else {
         const moveX = dx * k;
         const moveY = dy * k;
+        const moveDist = Math.hypot(moveX, moveY);
         r.x += moveX;
         r.y += moveY;
-        r.walkPhase += Math.hypot(moveX, moveY) * 0.14;
+        r.walking = true;
+        r.walkPhase += Math.max(moveDist, r.moveHold > 0 ? Config.PLAYER.speed * 0.55 * dt : 0);
       }
     }
   }
@@ -184,7 +252,7 @@ export class World {
     for (const t of Config.TABLES) {
       const st = this.tables.get(t.id);
       const occupied = st.seats.some((id) => id !== null);
-      if (st.inMatch || (occupied && st.settings === null)) continue; // running, or host still setting up
+      if (st.inMatch || (occupied && st.settings === null)) continue;
       t.seats.forEach((pos, i) => {
         if (st.seats[i] !== null) return;
         const d = Math.hypot(this.me.x - pos.x, this.me.y - pos.y);
@@ -194,5 +262,59 @@ export class World {
       });
     }
     return best;
+  }
+
+  /** Unoccupied sofa or bench spot within reach. */
+  nearestLoungeSeat() {
+    let best = null;
+    for (const seat of Config.LOUNGE_SEATS) {
+      let taken = this.myLounge === seat.id;
+      if (!taken) {
+        for (const r of this.remotes.values()) {
+          if (r.loungeId === seat.id) {
+            taken = true;
+            break;
+          }
+        }
+      }
+      if (taken) continue;
+      const d = Math.hypot(this.me.x - seat.standX, this.me.y - seat.standY);
+      const dDirect = Math.hypot(this.me.x - seat.x, this.me.y - seat.y);
+      const minD = Math.min(d, dDirect);
+      if (minD <= Config.INTERACT_RANGE && (!best || minD < best.dist)) {
+        best = { kind: 'lounge', loungeId: seat.id, label: seat.label, dist: minD };
+      }
+    }
+    return best;
+  }
+
+  /** Door trigger when standing near the Hall/Park threshold. */
+  nearestDoor() {
+    const D = Config.DOOR;
+    if (!D) return null;
+    const hall = Config.WORLD.hallWidth || 960;
+    const isInside = this.me.x < hall;
+    const tx = isInside ? D.inX : D.outX;
+    const ty = isInside ? D.inY : D.outY;
+    const d = Math.hypot(this.me.x - tx, this.me.y - ty);
+    if (d <= D.range) {
+      return { kind: 'door', to: isInside ? 'outside' : 'inside', dist: d };
+    }
+    return null;
+  }
+
+  /** Nearest interactable table chair, sittable sofa/bench, or courtyard door. */
+  nearestInteractable() {
+    const candidates = [];
+    const tableSeat = this.nearestSeat();
+    if (tableSeat) candidates.push({ kind: 'seat', ...tableSeat });
+    const loungeSeat = this.nearestLoungeSeat();
+    if (loungeSeat) candidates.push(loungeSeat);
+    const door = this.nearestDoor();
+    if (door) candidates.push(door);
+
+    if (!candidates.length) return null;
+    candidates.sort((a, b) => a.dist - b.dist);
+    return candidates[0];
   }
 }

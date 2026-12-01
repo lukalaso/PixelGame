@@ -59,6 +59,9 @@ class SoundFX {
       case 'step':
         this._tone(this._jitter(145, 0.1), 0.032, { type: 'triangle', gain: 0.014, slide: 95 });
         break;
+      case 'grass':
+        this._tone(this._jitter(260, 0.12), 0.036, { type: 'sine', gain: 0.011, slide: 185 });
+        break;
       case 'click':
         this._tone(this._jitter(520, 0.05), 0.05, { gain: 0.04, slide: 620 });
         break;
@@ -68,6 +71,10 @@ class SoundFX {
         break;
       case 'stand':
         this._tone(440, 0.06, { gain: 0.04, slide: 330 });
+        break;
+      case 'door':
+        this._tone(220, 0.09, { type: 'triangle', gain: 0.045, slide: 310 });
+        this._tone(340, 0.11, { type: 'sine', delay: 0.08, gain: 0.035, slide: 260 });
         break;
       case 'question':
         this._tone(587.33, 0.08, { gain: 0.045 });

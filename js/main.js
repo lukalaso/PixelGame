@@ -5,6 +5,7 @@ import { Input } from './client/input.js';
 import { World } from './client/world.js';
 import { Camera } from './client/camera.js';
 import { ParticlePool } from './client/particles.js';
+import { GrassTrails } from './client/trails.js';
 import { Assets } from './client/assets.js';
 import { Renderer } from './client/renderer.js';
 import { UI } from './client/ui.js';
@@ -17,8 +18,9 @@ window.addEventListener('DOMContentLoaded', () => {
 
   const canvas = document.getElementById('game');
   const camera = new Camera();
-  const particles = new ParticlePool(160);
-  const renderer = new Renderer(canvas, camera, particles);
+  const particles = new ParticlePool(180);
+  const trails = new GrassTrails(260);
+  const renderer = new Renderer(canvas, camera, particles, trails);
   const game = new Game({
     canvas,
     net: Net,
@@ -28,6 +30,7 @@ window.addEventListener('DOMContentLoaded', () => {
     renderer,
     camera,
     particles,
+    trails,
   });
   game.start();
 
